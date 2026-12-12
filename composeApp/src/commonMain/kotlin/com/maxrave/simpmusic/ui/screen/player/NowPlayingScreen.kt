@@ -2,6 +2,9 @@
 
 package com.maxrave.simpmusic.ui.screen.player
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.material3.BottomSheetDefaults
+import com.maxrave.simpmusic.ui.screen.player.content.NowPlayingContentLandscape
 import com.maxrave.simpmusic.ui.component.GlassMenuHost
 import com.maxrave.simpmusic.ui.component.GlassMenuOverlay
 import com.maxrave.simpmusic.ui.component.glassMenuHostSource
@@ -156,6 +159,11 @@ fun NowPlayingScreen(
             onDismiss()
         }
     }
+    // ModalBottomSheet caps its width at 640dp by default, which on a phone turned on its side
+    // leaves the player as a centred strip with the app showing either side of it. Sideways, the
+    // sheet takes the whole window and the content switches to its landscape layout.
+    val screenInfo = getScreenSizeInfo()
+    val isLandscapeWindow = screenInfo.wDP > screenInfo.hDP
 
     ModalBottomSheet(
         modifier =
@@ -170,6 +178,7 @@ fun NowPlayingScreen(
         sheetState = sheetState,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         shape = RectangleShape,
+        sheetMaxWidth = if (isLandscapeWindow) Dp.Unspecified else BottomSheetDefaults.SheetMaxWidth,
     ) {
         NowPlayingScreenContent(
             sharedViewModel = sharedViewModel,
@@ -191,6 +200,9 @@ fun NowPlayingScreenContent(
     navController: NavController,
     isExpanded: Boolean,
     dismissIcon: ImageVector,
+    // The tablet and Desktop side panel, as opposed to the full-window sheet. See
+    // NowPlayingContentState.isSidePanel.
+    isSidePanel: Boolean = false,
     onDismiss: () -> Unit = {},
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -691,6 +703,7 @@ fun NowPlayingScreenContent(
             audioQualityLabel = formatState.toAudioQualityLabel(),
             lyricsOffsetMs = lyricsOffsetMs.toLong(),
             videoAspectRatio = rememberVideoAspectRatio(MAIN_PLAYER) ?: 16f / 9,
+            isSidePanel = isSidePanel,
         )
     val actions =
         NowPlayingContentActions(
@@ -1023,7 +1036,17 @@ fun NowPlayingScreenContent(
     // player underneath from drawing — the canvas video kept decoding, and the artwork, marquees and
     // glass kept redrawing, all night, behind a black screen.
     if (!showNightMode) {
-        when (nowPlayingStyle) {
+        // A window wider than it is tall — a phone on its side — gets the landscape layout, whatever
+        // the style: every style's own page is a column built for a tall screen. Android's sheet only:
+        // the side panel stays narrow in any window, and Desktop's player is always that panel.
+        val screenInfo = getScreenSizeInfo()
+        if (getPlatform() == Platform.Android && !isSidePanel && screenInfo.wDP > screenInfo.hDP) {
+            NowPlayingContentLandscape(
+                state = state,
+                actions = actions,
+                nowPlayingStyle = nowPlayingStyle,
+            )
+        } else when (nowPlayingStyle) {
             DataStoreManager.NOW_PLAYING_STYLE_M3_EXPRESSIVE ->
                 NowPlayingContentM3Expressive(
                     state = state,

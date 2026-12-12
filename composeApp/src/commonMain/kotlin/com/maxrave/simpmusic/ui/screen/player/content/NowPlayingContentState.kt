@@ -1,5 +1,6 @@
 package com.maxrave.simpmusic.ui.screen.player.content
 
+import com.maxrave.domain.manager.DataStoreManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector4D
 import androidx.compose.foundation.ScrollState
@@ -62,6 +63,13 @@ internal fun NowPlayingScreenData.fullscreenCanvas(): NowPlayingScreenData.Canva
  */
 internal fun NowPlayingContentState.secondaryTextColor(): Color =
     if (screenData.canvasData?.isAnimatedArtwork() == true) Color.White.copy(alpha = 0.7f) else Color.Unspecified
+
+/**
+ * Both Apple Music styles: the plain one and its Liquid Glass variant share every layout and differ
+ * only in whether the controls draw as glass, so anything choosing a layout by style asks this.
+ */
+internal fun String.isAppleMusicNowPlayingStyle(): Boolean =
+    this == DataStoreManager.NOW_PLAYING_STYLE_APPLE_MUSIC || this == DataStoreManager.NOW_PLAYING_STYLE_APPLE_MUSIC_GLASS
 
 // Backdrop behind the player. A dark surface rather than pure black: #000000 reads as a hole
 // next to the artwork-tinted gradient and cards, which is why Spotify sits its player on a
@@ -152,6 +160,12 @@ class NowPlayingContentState(
      * its video frame from this one value, so a frame and the spacer that measures it cannot drift.
      */
     val videoAspectRatio: Float = 16f / 9,
+    /**
+     * True where the player is the tablet and Desktop side panel rather than the full-window sheet.
+     * The panel is narrow whatever the window's shape, so it always keeps the style's own layout,
+     * and on Android it has no sheet to drag away, so the Apple Music style closes it with a button.
+     */
+    val isSidePanel: Boolean = false,
 ) {
     val timelineState: TimeLine get() = timelineHolder.value
     val sliderValue: Float get() = sliderValueHolder.value

@@ -319,7 +319,12 @@ fun NowPlayingContentAppleMusic(
         // both draw state.dismissIcon in their top bar.
         // MAIN only: Queue and Lyrics each have their own header, and a floating button over
         // those reads as belonging to the list rather than to the panel.
-        if (getPlatform() == Platform.Desktop) {
+        //
+        // An Android tablet's side panel is the same panel as Desktop's, so it gets the same button,
+        // below the status bar the panel runs under.
+        val statusBarTop = with(localDensity) { WindowInsets.statusBars.getTop(localDensity).toDp() }
+        val panelTopInset = if (state.isSidePanel && getPlatform() != Platform.Desktop) statusBarTop else 0.dp
+        if (getPlatform() == Platform.Desktop || state.isSidePanel) {
             if (viewState == AppleMusicView.MAIN) {
                 LiquidGlassIconButton(
                     backdrop = if (meshCoversPage) meshBackdrop else panelBackdrop,
@@ -332,6 +337,7 @@ fun NowPlayingContentAppleMusic(
                     modifier =
                         Modifier
                             .align(Alignment.TopStart)
+                            .padding(top = panelTopInset)
                             .padding(DISMISS_BUTTON_INSET)
                             .size(DISMISS_BUTTON_SIZE),
                     onClick = { actions.onDismiss() },
@@ -361,18 +367,23 @@ fun NowPlayingContentAppleMusic(
                             .background(Color.White.copy(alpha = 0.35f)),
                 )
             }
-            // Night mode, top right beside the grabber. MAIN only, for the same reason the desktop
-            // close button is: over Queue and Lyrics it would read as part of the list.
-            if (viewState == AppleMusicView.MAIN) {
-                Box(
-                    modifier =
-                        Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = with(localDensity) { WindowInsets.statusBars.getTop(localDensity).toDp() }, end = 16.dp),
-                ) {
-                    AppleMusicGlassCircle(size = 40.dp) {
-                        AppleMusicGlyphButton(icon = SimpIcons.Bedtime, onClick = { actions.onShowNightMode() })
-                    }
+        }
+        // Night mode, top right: beside the grabber on the sheet, level with the dismiss button in the
+        // tablet's side panel. MAIN only, for the same reason the desktop close button is: over Queue
+        // and Lyrics it would read as part of the list. Not on Desktop, which never had it here.
+        if (getPlatform() != Platform.Desktop && viewState == AppleMusicView.MAIN) {
+            Box(
+                modifier =
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(
+                            // Centred on the dismiss button's 48dp, which sits DISMISS_BUTTON_INSET down.
+                            top = statusBarTop + if (state.isSidePanel) DISMISS_BUTTON_INSET + (DISMISS_BUTTON_SIZE - 40.dp) / 2 else 0.dp,
+                            end = 16.dp,
+                        ),
+            ) {
+                AppleMusicGlassCircle(size = 40.dp) {
+                    AppleMusicGlyphButton(icon = SimpIcons.Bedtime, onClick = { actions.onShowNightMode() })
                 }
             }
         }
@@ -1082,7 +1093,7 @@ private fun AppleMusicArtworkPage(
                     // them and put the fullscreen button under the status bar.
                     val topChrome =
                         with(localDensity) { WindowInsets.statusBars.getTop(localDensity).toDp() } +
-                            (if (getPlatform() == Platform.Desktop) DISMISS_BUTTON_INSET + DISMISS_BUTTON_SIZE else GRABBER_HEIGHT) +
+                            (if (getPlatform() == Platform.Desktop || state.isSidePanel) DISMISS_BUTTON_INSET + DISMISS_BUTTON_SIZE else GRABBER_HEIGHT) +
                             VIDEO_FRAME_TOP_GAP
                     BoxWithConstraints(
                         modifier =

@@ -1,5 +1,7 @@
 package com.maxrave.simpmusic.ui.component
 
+import com.maxrave.simpmusic.ui.screen.player.content.isAppleMusicNowPlayingStyle
+import com.maxrave.simpmusic.ui.screen.player.content.applemusic.LocalAppleMusicGlassBackdrop
 import simpmusic.composeapp.generated.resources.live_badge
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -675,7 +677,8 @@ private fun FullscreenLyricsLandscape(
         // The glass backdrop source. The Desktop chrome drawn over this layout is a sibling of this
         // whole Box, never a child of it.
         Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-            if (nowPlayingStyle == DataStoreManager.NOW_PLAYING_STYLE_APPLE_MUSIC) {
+            // Both Apple Music styles: the Liquid Glass variant is the same page with glass controls.
+            if (nowPlayingStyle.isAppleMusicNowPlayingStyle()) {
                 // The same seed rule the Apple Music page applies: the shell's colour starts on black
                 // and only turns into the palette colour once the palette resolves.
                 val paletteColor = state.startColor.value
@@ -770,27 +773,38 @@ private fun FullscreenLyricsLandscape(
                                     }
                                 }
 
-                            DataStoreManager.NOW_PLAYING_STYLE_APPLE_MUSIC -> {
+                            DataStoreManager.NOW_PLAYING_STYLE_APPLE_MUSIC,
+                            DataStoreManager.NOW_PLAYING_STYLE_APPLE_MUSIC_GLASS,
+                            -> {
                                 val typography = rememberAppleMusicTypography()
-                                AppleMusicMainTitleRow(state = state, actions = actions, typography = typography)
-                                Spacer(modifier = Modifier.height(16.dp))
-                                // The gutter and top inset AppleMusicBottomCluster gives these
-                                // controls on the Now Playing page; the controls leave both to
-                                // their Column.
-                                Column(
-                                    modifier =
-                                        Modifier
-                                            .padding(horizontal = 20.dp)
-                                            .padding(top = 8.dp),
+                                val glassStyle = nowPlayingStyle == DataStoreManager.NOW_PLAYING_STYLE_APPLE_MUSIC_GLASS
+                                // The Liquid Glass variant draws these controls as glass over the
+                                // page's background, which this column is a sibling of — the same
+                                // rule its Now Playing page follows, glass on whatever the switch says.
+                                CompositionLocalProvider(
+                                    LocalAppleMusicGlassBackdrop provides if (glassStyle) backdrop else null,
+                                    LocalLiquidGlassEnabled provides (glassStyle || LocalLiquidGlassEnabled.current),
                                 ) {
-                                    // Apple's own desktop player puts shuffle and repeat at the
-                                    // two ends of this row; Now Playing keeps them in the queue.
-                                    AppleMusicPlaybackControls(
-                                        state = state,
-                                        actions = actions,
-                                        typography = typography,
-                                        showShuffleAndRepeat = true,
-                                    )
+                                    AppleMusicMainTitleRow(state = state, actions = actions, typography = typography)
+                                    Spacer(modifier = Modifier.height(16.dp))
+                                    // The gutter and top inset AppleMusicBottomCluster gives these
+                                    // controls on the Now Playing page; the controls leave both to
+                                    // their Column.
+                                    Column(
+                                        modifier =
+                                            Modifier
+                                                .padding(horizontal = 20.dp)
+                                                .padding(top = 8.dp),
+                                    ) {
+                                        // Apple's own desktop player puts shuffle and repeat at the
+                                        // two ends of this row; Now Playing keeps them in the queue.
+                                        AppleMusicPlaybackControls(
+                                            state = state,
+                                            actions = actions,
+                                            typography = typography,
+                                            showShuffleAndRepeat = true,
+                                        )
+                                    }
                                 }
                             }
 

@@ -425,14 +425,16 @@ fun LocalPlaylistScreen(
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
 //    Box {
-    // The pinned glass buttons refract whatever scrolls under them: artwork, then list.
+    // The pinned glass buttons refract whatever scrolls under them: artwork, then list. Recorded in
+    // both orientations: landscape's compact bar carries the same glass once the header's own
+    // buttons have scrolled away.
     val pinnedBackdrop = rememberBackdrop(mutedPaletteBg)
     LazyColumn(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .background(mutedPaletteBg)
-                .then(if (isPortrait) Modifier.layerBackdrop(pinnedBackdrop) else Modifier)
+                .layerBackdrop(pinnedBackdrop)
                 .hazeSource(hazeState)
                 .pointerInput(changingOrder) {
                     if (!changingOrder) return@pointerInput
@@ -1696,7 +1698,8 @@ fun LocalPlaylistScreen(
             }
         }
     }
-    // The compact title bar is for the landscape layout only.
+    // The compact title bar is for the landscape layout only, and carries the same glass buttons
+    // portrait pins over the page.
     AnimatedVisibility(
         visible = shouldHideTopBar && !isPortrait && !selectionState.isActive,
         enter = fadeIn() + slideInVertically(),
@@ -1713,24 +1716,38 @@ fun LocalPlaylistScreen(
                     style = typo().titleMedium,
                 )
             },
+            // The glass back button and search/⋯ pill portrait pins over the page, kept on screen once
+            // the header has scrolled away. A sibling of the list that records the backdrop, never
+            // inside it.
             navigationIcon = {
-                Box(Modifier.padding(horizontal = 5.dp)) {
-                    RippleIconButton(
-                        SimpIcons.ArrowBackIosNew,
+                LiquidGlassIconButton(
+                    backdrop = pinnedBackdrop,
+                    imageVector = SimpIcons.ArrowBackIosNew,
+                    shape = RoundedCornerShape(24.dp),
+                    highlight = Highlight(width = 1.dp),
+                    modifier =
                         Modifier
-                            .size(32.dp),
-                        true,
-                    ) {
-                        navController.navigateUp()
-                    }
+                            .padding(start = 8.dp)
+                            .size(48.dp),
+                ) {
+                    navController.navigateUp()
                 }
             },
             actions = {
-                IconButton(onClick = { showSearchBar = true }) {
-                    Icon(SimpIcons.Search, contentDescription = "Search in playlist", tint = Color.White)
-                }
-                IconButton(onClick = onPlaylistMoreClick) {
-                    Icon(SimpIcons.MoreVert, contentDescription = "More", tint = Color.White)
+                Row(
+                    modifier =
+                        Modifier
+                            .padding(end = 8.dp)
+                            .height(48.dp)
+                            .liquidGlass(pinnedBackdrop, RoundedCornerShape(24.dp)),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = { showSearchBar = true }) {
+                        Icon(SimpIcons.Search, contentDescription = "Search in playlist", tint = Color.White)
+                    }
+                    IconButton(onClick = onPlaylistMoreClick) {
+                        Icon(SimpIcons.MoreVert, contentDescription = "More", tint = Color.White)
+                    }
                 }
             },
             colors =

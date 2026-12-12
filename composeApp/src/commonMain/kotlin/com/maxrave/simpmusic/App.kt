@@ -1140,6 +1140,7 @@ fun App(
                                                 sharedViewModel = viewModel,
                                                 isExpanded = true,
                                                 dismissIcon = SimpIcons.ArrowForwardIos,
+                                                isSidePanel = true,
                                             ) {
                                                 isShowNowPlaylistScreen = false
                                             }

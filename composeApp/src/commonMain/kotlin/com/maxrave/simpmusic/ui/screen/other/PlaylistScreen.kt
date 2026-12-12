@@ -369,13 +369,15 @@ fun PlaylistScreen(
                 val hazeState =
                     rememberHazeState()
                 // The pinned glass buttons refract whatever scrolls under them: artwork, then list.
+                // Recorded in both orientations: landscape's compact bar carries the same glass once
+                // the header's own buttons have scrolled away.
                 val pinnedBackdrop = rememberBackdrop(mutedPaletteBg)
                 LazyColumn(
                     modifier =
                         Modifier
                             .fillMaxWidth()
                             .background(mutedPaletteBg)
-                            .then(if (isPortrait) Modifier.layerBackdrop(pinnedBackdrop) else Modifier)
+                            .layerBackdrop(pinnedBackdrop)
                             .hazeSource(hazeState),
                     state = lazyState,
                 ) {
@@ -1331,8 +1333,8 @@ fun PlaylistScreen(
                         }
                     }
                 }
-                // The compact title bar is for the landscape layout only; portrait keeps the glass
-                // buttons above on screen instead.
+                // The compact title bar is for the landscape layout only, and carries the same glass
+                // buttons portrait pins over the page instead.
                 AnimatedVisibility(
                     visible = shouldHideTopBar && !isPortrait && !showSearchBar && !selectionState.isActive,
                     enter = fadeIn() + slideInVertically(),
@@ -1359,42 +1361,56 @@ fun PlaylistScreen(
                                         ).focusable(),
                             )
                         },
+                        // The header's glass back button and like/search/⋯ pill, kept on screen once
+                        // the header has scrolled away, as portrait keeps them. A sibling of the
+                        // list that records the backdrop, never inside it.
                         navigationIcon = {
-                            Box(Modifier.padding(horizontal = 5.dp)) {
-                                RippleIconButton(
-                                    SimpIcons.ArrowBackIosNew,
+                            LiquidGlassIconButton(
+                                backdrop = pinnedBackdrop,
+                                imageVector = SimpIcons.ArrowBackIosNew,
+                                shape = RoundedCornerShape(24.dp),
+                                highlight = Highlight(width = 1.dp),
+                                modifier =
                                     Modifier
-                                        .size(32.dp),
-                                    true,
-                                ) {
-                                    navController.navigateUp()
-                                }
+                                        .padding(start = 8.dp)
+                                        .size(48.dp),
+                            ) {
+                                navController.navigateUp()
                             }
                         },
                         actions = {
-                            if (!data.isRadio) {
-                                Box(
-                                    modifier = Modifier.size(48.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    HeartCheckBox(
-                                        size = 24,
-                                        checked = liked,
-                                        onStateChange = {
-                                            viewModel.onUIEvent(PlaylistUIEvent.Favorite)
-                                        },
-                                    )
-                                }
-                            }
-                            IconButton(
-                                onClick = {
-                                    showSearchBar = !showSearchBar
-                                },
+                            Row(
+                                modifier =
+                                    Modifier
+                                        .padding(end = 8.dp)
+                                        .height(48.dp)
+                                        .liquidGlass(pinnedBackdrop, RoundedCornerShape(24.dp)),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(SimpIcons.Search, null, tint = Color.White)
-                            }
-                            IconButton(onClick = onPlaylistMoreClick) {
-                                Icon(SimpIcons.MoreVert, contentDescription = "More", tint = Color.White)
+                                if (!data.isRadio) {
+                                    Box(
+                                        modifier = Modifier.size(48.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        HeartCheckBox(
+                                            size = 28,
+                                            checked = liked,
+                                            onStateChange = {
+                                                viewModel.onUIEvent(PlaylistUIEvent.Favorite)
+                                            },
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = {
+                                        showSearchBar = !showSearchBar
+                                    },
+                                ) {
+                                    Icon(SimpIcons.Search, null, tint = Color.White)
+                                }
+                                IconButton(onClick = onPlaylistMoreClick) {
+                                    Icon(SimpIcons.MoreVert, contentDescription = "More", tint = Color.White)
+                                }
                             }
                         },
                         colors =
