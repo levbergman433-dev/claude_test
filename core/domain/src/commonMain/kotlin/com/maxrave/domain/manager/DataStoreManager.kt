@@ -69,6 +69,19 @@ interface DataStoreManager {
         value: String,
     )
 
+    /**
+     * Several string preferences read as one map, keyed by name; a key that was never written maps
+     * to null. Emits only when one of these values changes, not on every write to the file.
+     */
+    fun getStrings(keys: Collection<String>): Flow<Map<String, String?>>
+
+    /**
+     * Writes several string preferences in ONE edit, so readers see them change together (one
+     * emission) rather than the app passing through every half-applied state. A null value removes
+     * the key, which puts that setting back on its default.
+     */
+    suspend fun putStrings(values: Map<String, String?>)
+
     val loggedIn: Flow<String>
     val cookie: Flow<String>
     val pageId: Flow<String>
@@ -706,6 +719,22 @@ interface DataStoreManager {
 
         const val TRUE = "TRUE"
         const val FALSE = "FALSE"
+
+        // Names of the look settings. DataStoreManagerImpl builds its keys from these, and the UI
+        // presets write the same names in one putStrings edit, so the two can never drift apart.
+        const val KEY_THEME_MODE = "theme_mode"
+        const val KEY_THEME_COLOR_SOURCE = "theme_color_source"
+        const val KEY_CUSTOM_THEME_COLOR = "custom_theme_color"
+        const val KEY_APP_FONT = "app_font"
+        const val KEY_NOW_PLAYING_STYLE = "now_playing_style"
+        const val KEY_LYRICS_STYLE = "lyrics_style"
+        const val KEY_LIQUID_GLASS = "liquid_glass"
+        const val KEY_GLASS_STYLE = "glass_style"
+        const val KEY_APPLE_LAYOUT = "apple_layout"
+        const val KEY_LARGE_TITLES = "large_titles"
+        const val KEY_BATTERY_SAVER = "battery_saver"
+        const val KEY_SPOTIFY_CANVAS = "spotify_canvas"
+        const val KEY_AM_ANIMATED_ARTWORK = "am_animated_artwork"
 
         const val THEME_MODE_SYSTEM = "SYSTEM"
         const val THEME_MODE_DARK = "DARK"

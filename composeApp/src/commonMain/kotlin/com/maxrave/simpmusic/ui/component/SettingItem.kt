@@ -214,9 +214,10 @@ fun SettingGroup(
 
 // One step off the page the card sits on. Android's page is the theme background (black, or
 // #FAFAFA); Desktop's is a panel, and its light panel is already surfaceContainer — the card's
-// own colour — so there the card lifts to white instead.
+// own colour — so there the card lifts to white instead. Internal so the Settings landing cards and
+// the Looks cards sit on exactly the same surface as the groups.
 @Composable
-private fun settingGroupColor(): Color =
+internal fun settingGroupColor(): Color =
     if (getPlatform() == Platform.Desktop && !LocalIsDarkTheme.current) {
         MaterialTheme.colorScheme.surfaceContainerLowest
     } else {

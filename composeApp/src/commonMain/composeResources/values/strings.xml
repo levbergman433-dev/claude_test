@@ -971,6 +971,28 @@
     <string name="month_full_oct">October</string>
     <string name="month_full_nov">November</string>
     <string name="month_full_dec">December</string>
+    <string name="settings_looks_header">Looks</string>
+    <string name="settings_looks_description">One tap sets the theme, glass, player and night mode together</string>
+    <string name="settings_look_custom">Custom</string>
+    <string name="settings_look_undo">Undo</string>
+    <string name="settings_look_customize">Customize</string>
+    <string name="preset_liquid_glass">Liquid Glass</string>
+    <string name="preset_liquid_glass_desc">Glass bars, menus and player</string>
+    <string name="preset_apple_music" translatable="false">Apple Music</string>
+    <string name="preset_apple_music_desc">Red accent and frosted menus</string>
+    <string name="preset_classic">Classic</string>
+    <string name="preset_classic_desc">The original look, flat and simple</string>
+    <string name="preset_material_you">Material You</string>
+    <string name="preset_material_you_desc">Follows your system, with the expressive player</string>
+    <string name="preset_oled">OLED</string>
+    <string name="preset_oled_desc">True black with a silver accent</string>
+    <string name="preset_battery">Battery saver</string>
+    <string name="preset_battery_desc">Black and still, easy on the battery</string>
+    <string name="settings_summary_not_connected">Not connected</string>
+    <string name="settings_summary_discord" translatable="false">Discord</string>
+    <string name="settings_summary_storage_used">%1$s in cache and downloads</string>
+    <string name="settings_summary_storage">Backups and listening history</string>
+    <string name="settings_summary_version">Version %1$s</string>
     <string name="settings_category_appearance">Appearance</string>
     <string name="settings_category_account">YouTube &amp; content</string>
     <string name="settings_category_playback">Playback &amp; audio</string>

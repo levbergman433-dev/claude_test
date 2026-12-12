@@ -1,5 +1,13 @@
 package com.maxrave.simpmusic.viewModel
 
+import com.maxrave.simpmusic.ui.theme.UiPreset
+import com.maxrave.simpmusic.ui.theme.UiPresetUndo
+import com.maxrave.simpmusic.ui.theme.UI_LOOK_KEYS
+import com.maxrave.simpmusic.expect.ui.isLyricsBlurSupported
+import com.maxrave.simpmusic.expect.ui.isWallpaperDynamicColorSupported
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.flow.asStateFlow
 import androidx.lifecycle.viewModelScope
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -267,6 +275,51 @@ class SettingsViewModel(
     // Biến để lưu trữ và hiển thị trạng thái killServiceOnExit
     private var _killServiceOnExit: MutableStateFlow<String?> = MutableStateFlow(null)
     val killServiceOnExit: StateFlow<String?> = _killServiceOnExit
+
+    /**
+     * Every setting a look writes, as stored, so Settings can tell which look is on. Null until the
+     * first read lands, so nothing is marked active (or "Custom") before the real values are known.
+     * One collector shared while Settings is on screen, unlike the per-setting getters.
+     */
+    val uiLook: StateFlow<Map<String, String?>?> =
+        dataStoreManager
+            .getStrings(UI_LOOK_KEYS)
+            .stateIn<Map<String, String?>?>(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val _presetUndo = MutableStateFlow<UiPresetUndo?>(null)
+    val presetUndo: StateFlow<UiPresetUndo?> = _presetUndo.asStateFlow()
+
+    // Two quick taps must not interleave: the second tap's snapshot could be taken before the first
+    // look is written, and Undo would then jump back past the look the user last saw.
+    private val uiPresetMutex = Mutex()
+
+    /**
+     * Applies [preset] in one DataStore edit and remembers what it replaced. Written straight to
+     * DataStore rather than through the per-setting setters, which each start another collector.
+     * Everything that shows a look setting reads it as a flow, so the app follows at once.
+     */
+    fun applyUiPreset(preset: UiPreset) {
+        viewModelScope.launch {
+            uiPresetMutex.withLock {
+                val before = dataStoreManager.getStrings(UI_LOOK_KEYS).first()
+                dataStoreManager.putStrings(preset.values(isLyricsBlurSupported(), isWallpaperDynamicColorSupported()))
+                _presetUndo.value = UiPresetUndo(preset, before)
+                log("Applied look ${preset.name}")
+            }
+        }
+    }
+
+    /** Puts back every look setting as it was before the last [applyUiPreset]. */
+    fun undoUiPreset() {
+        viewModelScope.launch {
+            uiPresetMutex.withLock {
+                val undo = _presetUndo.value ?: return@withLock
+                dataStoreManager.putStrings(undo.previous)
+                _presetUndo.value = null
+                log("Undid look ${undo.preset.name}")
+            }
+        }
+    }
 
     init {
         getYoutubeSubtitleLanguage()

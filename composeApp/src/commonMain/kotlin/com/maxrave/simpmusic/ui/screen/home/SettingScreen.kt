@@ -1,5 +1,21 @@
 package com.maxrave.simpmusic.ui.screen.home
 
+import com.maxrave.simpmusic.ui.theme.LocalLargeTitles
+import com.maxrave.simpmusic.ui.component.largeTitleStyle
+import com.maxrave.simpmusic.ui.component.applePageTitleStyle
+import com.maxrave.simpmusic.ui.theme.LocalLiquidGlassEnabled
+import com.maxrave.simpmusic.ui.component.LiquidGlassIconButton
+import com.maxrave.simpmusic.expect.ui.rememberBackdrop
+import com.maxrave.simpmusic.expect.ui.layerBackdrop
+import com.maxrave.simpmusic.ui.theme.LocalPageBrush
+import com.maxrave.simpmusic.ui.theme.activePreset
+import androidx.compose.animation.core.animateFloatAsState
+import simpmusic.composeapp.generated.resources.settings_look_custom
+import simpmusic.composeapp.generated.resources.settings_summary_discord
+import simpmusic.composeapp.generated.resources.settings_summary_not_connected
+import simpmusic.composeapp.generated.resources.settings_summary_storage_used
+import simpmusic.composeapp.generated.resources.settings_summary_storage
+import simpmusic.composeapp.generated.resources.settings_summary_version
 import simpmusic.composeapp.generated.resources.theme_mode_black
 import com.maxrave.simpmusic.expect.ui.LoginSyncDialog
 import simpmusic.composeapp.generated.resources.login_sync_section
@@ -80,7 +96,6 @@ import simpmusic.composeapp.generated.resources.credits_simpmusic_subtitle
 import simpmusic.composeapp.generated.resources.credits_maiker_title
 import simpmusic.composeapp.generated.resources.credits_maiker_subtitle
 import com.maxrave.simpmusic.expect.ui.PlatformBackHandler
-import com.maxrave.simpmusic.ui.component.AppleLibraryRow
 import com.maxrave.simpmusic.ui.icon.Tune
 import com.maxrave.simpmusic.ui.icon.GraphicEq
 import com.maxrave.simpmusic.ui.icon.Lyrics
@@ -841,6 +856,15 @@ fun SettingScreen(
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     val showMixTab by sharedViewModel.getShowMixTab().collectAsStateWithLifecycle(DataStoreManager.TRUE)
     val appFont by sharedViewModel.getAppFont().collectAsStateWithLifecycle(DataStoreManager.FONT_INTER)
+    // Looks: the stored look settings (null until read), the look they match, and the last applied
+    // look with what it replaced, for Undo.
+    val uiLook by viewModel.uiLook.collectAsStateWithLifecycle()
+    val presetUndo by viewModel.presetUndo.collectAsStateWithLifecycle()
+    val activeLook =
+        remember(uiLook) {
+            uiLook?.let { activePreset(it, isLyricsBlurSupported(), isWallpaperDynamicColorSupported()) }
+        }
+    val accountName by remember { sharedViewModel.stringPref("AccountName") }.collectAsStateWithLifecycle(null)
     PlatformBackHandler(enabled = category != null) { category = null }
 
     val settingListState = rememberLazyListState()
@@ -879,18 +903,30 @@ fun SettingScreen(
     // taller than the glow, so the glow has fully left before the branch ever switches — no jump.
     // graphicsLayer reads the state in the DRAW phase, so scrolling redraws without recomposing.
     val glowNowPlaying by sharedViewModel.nowPlayingState.collectAsStateWithLifecycle()
-    AmbientThemeGlow(
-        tint = rememberNowPlayingGlowTint(glowNowPlaying?.songEntity?.thumbnails),
-        modifier =
-            Modifier.graphicsLayer {
-                translationY =
-                    if (settingListState.firstVisibleItemIndex == 0) {
-                        -settingListState.firstVisibleItemScrollOffset.toFloat()
-                    } else {
-                        -size.height
-                    }
-            },
-    )
+    // With liquid glass on, the back button is glass, and glass needs a picture to refract: the page
+    // colour (painted by the backdrop itself) with the glow over it, recorded by this box. The button
+    // lives in the top bar, a SIBLING of this box, never inside it: glass drawn inside its own source
+    // is a render feedback loop that crashes the RuntimeShader. Nothing is recorded with glass off.
+    val liquidGlassOn = LocalLiquidGlassEnabled.current
+    val pageBackdrop = rememberBackdrop(MaterialTheme.colorScheme.background, LocalPageBrush.current)
+    Box(
+        Modifier
+            .fillMaxSize()
+            .then(if (liquidGlassOn) Modifier.layerBackdrop(pageBackdrop) else Modifier),
+    ) {
+        AmbientThemeGlow(
+            tint = rememberNowPlayingGlowTint(glowNowPlaying?.songEntity?.thumbnails),
+            modifier =
+                Modifier.graphicsLayer {
+                    translationY =
+                        if (settingListState.firstVisibleItemIndex == 0) {
+                            -settingListState.firstVisibleItemScrollOffset.toFloat()
+                        } else {
+                            -size.height
+                        }
+                },
+        )
+    }
     LazyColumn(
         state = settingListState,
         contentPadding = innerPadding,
@@ -905,7 +941,18 @@ fun SettingScreen(
         sectionItem(sectionOrder, "settings_top") {
             Column {
                 Spacer(Modifier.height(64.dp))
-                Spacer(Modifier.height(16.dp))
+                if (category == null) {
+                    // The landing page's own large title; the bar shows "Settings" only once this
+                    // has scrolled away (see barTitleAlpha).
+                    Text(
+                        text = stringResource(Res.string.settings),
+                        style = if (LocalLargeTitles.current) largeTitleStyle() else applePageTitleStyle(),
+                        maxLines = 1,
+                        modifier = Modifier.padding(bottom = 12.dp),
+                    )
+                } else {
+                    Spacer(Modifier.height(16.dp))
+                }
                 SettingsSearchField(query = settingsQuery, onQueryChange = { settingsQuery = it })
                 Spacer(Modifier.height(12.dp))
                 if (settingsQuery.isNotBlank()) {
@@ -928,19 +975,97 @@ fun SettingScreen(
                     )
                 }
                 if (category == null && settingsQuery.isBlank()) {
-                    SettingsCategory.entries.forEachIndexed { index, entry ->
-                        // Two groups, the way iOS Settings separates them: everyday preferences
-                        // first, then housekeeping.
-                        if (entry == SettingsCategory.STORAGE) Spacer(Modifier.height(24.dp))
-                        AppleLibraryRow(
-                            title = stringResource(entry.title),
-                            icon = entry.icon,
-                            showDivider = index != SettingsCategory.entries.lastIndex && entry != SettingsCategory.SERVICES,
-                            onClick = { category = entry.name },
-                        )
-                    }
+                    Spacer(Modifier.height(12.dp))
+                    SettingsLooksCarousel(
+                        active = activeLook,
+                        loaded = uiLook != null,
+                        undo = presetUndo,
+                        onApply = { viewModel.applyUiPreset(it) },
+                        onUndo = { viewModel.undoUiPreset() },
+                        onCustomize = { category = SettingsCategory.APPEARANCE.name },
+                    )
+                    // One line per page saying what it is set to now, from state this screen
+                    // already collects, so the landing page answers "how is this set up?" without
+                    // opening anything.
+                    val lookLabel =
+                        when {
+                            uiLook == null -> null
+                            activeLook != null -> stringResource(activeLook.title)
+                            else -> stringResource(Res.string.settings_look_custom)
+                        }
+                    val appearanceSummary =
+                        listOfNotNull(lookLabel, stringResource(themeModeTitle(themeMode))).distinct().joinToString(" · ")
+                    val crossfadeLabel = stringResource(Res.string.crossfade)
+                    val playbackSummary =
+                        listOfNotNull(quality?.takeIf { it.isNotBlank() }, crossfadeLabel.takeIf { crossfadeEnabled }).joinToString(" · ")
+                    val aiLabel = stringResource(Res.string.ai)
+                    val lyricsSummary =
+                        listOfNotNull(
+                            mainLyricsProvider?.let { stringResource(lyricsProviderTitle(it)) },
+                            aiLabel.takeIf { useAITranslation },
+                        ).joinToString(" · ")
+                    val signedInLabel = stringResource(Res.string.logged_in)
+                    val guestLabel = stringResource(Res.string.guest)
+                    val accountLabel =
+                        when (loggedIn) {
+                            null -> null
+                            DataStoreManager.TRUE -> accountName?.takeIf { it.isNotBlank() } ?: signedInLabel
+                            else -> guestLabel
+                        }
+                    val accountSummary = listOfNotNull(accountLabel, location?.takeIf { it.isNotBlank() }).joinToString(" · ")
+                    val spotifyLabel = stringResource(Res.string.spotify)
+                    val discordLabel = stringResource(Res.string.settings_summary_discord)
+                    val lastfmLabel = stringResource(Res.string.lastfm_integration)
+                    val notConnectedLabel = stringResource(Res.string.settings_summary_not_connected)
+                    val servicesSummary =
+                        listOfNotNull(
+                            spotifyLabel.takeIf { spotifyLoggedIn },
+                            discordLabel.takeIf { discordLoggedIn },
+                            lastfmLabel.takeIf { viewModel.lastfmAvailable && lastfmLoggedIn },
+                        ).joinToString(", ").ifEmpty { notConnectedLabel }
+                    // Only Android keeps a player cache and downloads on disk; Desktop's page is
+                    // backups and history.
+                    val storageSummary =
+                        if (getPlatform() == Platform.Android) {
+                            val megabytes =
+                                playerCache.bytesToMB() + downloadedCache.bytesToMB() + thumbnailCache.bytesToMB() + canvasCache.bytesToMB()
+                            stringResource(Res.string.settings_summary_storage_used, formatStorageSize(megabytes))
+                        } else {
+                            stringResource(Res.string.settings_summary_storage)
+                        }
+                    val versionName = VersionManager.getVersionName()
+                    val aboutSummary =
+                        if (versionName.isNotBlank()) {
+                            stringResource(Res.string.settings_summary_version, versionName)
+                        } else {
+                            stringResource(Res.string.settings_credits_header)
+                        }
+                    SettingsLandingGroups(
+                        summaries =
+                            mapOf(
+                                SettingsCategory.APPEARANCE to appearanceSummary,
+                                SettingsCategory.PLAYBACK to playbackSummary,
+                                SettingsCategory.LYRICS to lyricsSummary,
+                                SettingsCategory.ACCOUNT to accountSummary,
+                                SettingsCategory.SERVICES to servicesSummary,
+                                SettingsCategory.STORAGE to storageSummary,
+                                SettingsCategory.ABOUT to aboutSummary,
+                            ),
+                        onOpen = { category = it.name },
+                    )
+                    Spacer(Modifier.height(24.dp))
                 }
             }
+        }
+        if (isOpen(SettingsCategory.APPEARANCE)) sectionItem(sectionOrder, "presets") {
+            SettingsLooksCarousel(
+                active = activeLook,
+                loaded = uiLook != null,
+                undo = presetUndo,
+                onApply = { viewModel.applyUiPreset(it) },
+                onUndo = { viewModel.undoUiPreset() },
+                modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
+            )
         }
         if (isOpen(SettingsCategory.APPEARANCE)) sectionItem(sectionOrder, "user_interface") {
             Column {
@@ -4314,6 +4439,18 @@ fun SettingScreen(
     // Captured outside the haze scope — HazeEffectScope is not composable (same move as
     // AlbumScreen's mutedPaletteBg capture).
     val settingBarTint = MaterialTheme.colorScheme.background
+    // The landing page's large title stands in for the bar's own until it has scrolled up under the
+    // bar (64dp of gap plus the title itself); category pages have no large title, so theirs shows.
+    val largeTitleGonePx = with(localDensity) { 100.dp.toPx() }
+    val largeTitleGone by remember(largeTitleGonePx) {
+        derivedStateOf {
+            settingListState.firstVisibleItemIndex > 0 || settingListState.firstVisibleItemScrollOffset > largeTitleGonePx
+        }
+    }
+    val barTitleAlpha by animateFloatAsState(
+        targetValue = if (category != null || largeTitleGone) 1f else 0f,
+        label = "settingsBarTitleAlpha",
+    )
     AnimatedContent(
         targetState = isAtTop,
         transitionSpec = {
@@ -4327,19 +4464,33 @@ fun SettingScreen(
                         SettingsCategory.entries.firstOrNull { it.name == category }?.let { stringResource(it.title) }
                             ?: stringResource(Res.string.settings),
                     style = typo().titleMedium,
+                    // Read in the draw phase, so the fade does not recompose the bar every frame.
+                    modifier = Modifier.graphicsLayer { alpha = barTitleAlpha },
                 )
             },
             navigationIcon = {
+                // Inside a category the arrow returns to the list, like iOS Settings.
+                val onBack: () -> Unit = { if (category != null) category = null else navController.navigateUp() }
                 Box(Modifier.padding(horizontal = 5.dp)) {
-                    RippleIconButton(
-                        SimpIcons.ArrowBackIosNew,
-                        Modifier
-                            .size(32.dp),
-                        true,
-                        tint = MaterialTheme.colorScheme.onSurface,
-                    ) {
-                        // Inside a category the arrow returns to the list, like iOS Settings.
-                        if (category != null) category = null else navController.navigateUp()
+                    if (liquidGlassOn) {
+                        // Refracts the page recorded by the box behind the list (see pageBackdrop);
+                        // this button is that box's sibling, never inside it.
+                        LiquidGlassIconButton(
+                            backdrop = pageBackdrop,
+                            imageVector = SimpIcons.ArrowBackIosNew,
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(44.dp),
+                            onClick = onBack,
+                        )
+                    } else {
+                        RippleIconButton(
+                            SimpIcons.ArrowBackIosNew,
+                            Modifier
+                                .size(32.dp),
+                            true,
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            onClick = onBack,
+                        )
                     }
                 }
             },

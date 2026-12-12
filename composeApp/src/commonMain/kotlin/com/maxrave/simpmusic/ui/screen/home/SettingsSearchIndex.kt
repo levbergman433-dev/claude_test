@@ -1,5 +1,19 @@
 package com.maxrave.simpmusic.ui.screen.home
 
+import simpmusic.composeapp.generated.resources.settings_looks_header
+import simpmusic.composeapp.generated.resources.settings_looks_description
+import simpmusic.composeapp.generated.resources.preset_liquid_glass
+import simpmusic.composeapp.generated.resources.preset_liquid_glass_desc
+import simpmusic.composeapp.generated.resources.preset_apple_music
+import simpmusic.composeapp.generated.resources.preset_apple_music_desc
+import simpmusic.composeapp.generated.resources.preset_classic
+import simpmusic.composeapp.generated.resources.preset_classic_desc
+import simpmusic.composeapp.generated.resources.preset_material_you
+import simpmusic.composeapp.generated.resources.preset_material_you_desc
+import simpmusic.composeapp.generated.resources.preset_oled
+import simpmusic.composeapp.generated.resources.preset_oled_desc
+import simpmusic.composeapp.generated.resources.preset_battery
+import simpmusic.composeapp.generated.resources.preset_battery_desc
 import simpmusic.composeapp.generated.resources.login_sync_section
 import simpmusic.composeapp.generated.resources.equalizer_type
 import simpmusic.composeapp.generated.resources.open_system_equalizer
@@ -206,6 +220,13 @@ internal class SettingsSectionInfo(
 
 internal val settingsSearchIndex: List<SettingsSearchEntry> =
     listOf(
+        SettingsSearchEntry(Res.string.settings_looks_header, Res.string.settings_looks_description, SettingsCategory.APPEARANCE, "presets"),
+        SettingsSearchEntry(Res.string.preset_liquid_glass, Res.string.preset_liquid_glass_desc, SettingsCategory.APPEARANCE, "presets"),
+        SettingsSearchEntry(Res.string.preset_apple_music, Res.string.preset_apple_music_desc, SettingsCategory.APPEARANCE, "presets"),
+        SettingsSearchEntry(Res.string.preset_classic, Res.string.preset_classic_desc, SettingsCategory.APPEARANCE, "presets"),
+        SettingsSearchEntry(Res.string.preset_material_you, Res.string.preset_material_you_desc, SettingsCategory.APPEARANCE, "presets"),
+        SettingsSearchEntry(Res.string.preset_oled, Res.string.preset_oled_desc, SettingsCategory.APPEARANCE, "presets"),
+        SettingsSearchEntry(Res.string.preset_battery, Res.string.preset_battery_desc, SettingsCategory.APPEARANCE, "presets"),
         SettingsSearchEntry(Res.string.theme, null, SettingsCategory.APPEARANCE, "user_interface"),
         SettingsSearchEntry(Res.string.page_image, Res.string.page_image_set, SettingsCategory.APPEARANCE, "user_interface"),
         SettingsSearchEntry(Res.string.page_image_dim, null, SettingsCategory.APPEARANCE, "user_interface"),
@@ -320,6 +341,7 @@ internal val settingsSearchIndex: List<SettingsSearchEntry> =
 
 internal val settingsSections: List<SettingsSectionInfo> =
     listOf(
+        SettingsSectionInfo(SettingsCategory.APPEARANCE, "presets", Res.string.settings_looks_header),
         SettingsSectionInfo(SettingsCategory.APPEARANCE, "user_interface", Res.string.settings_section_theme),
         SettingsSectionInfo(SettingsCategory.APPEARANCE, "player_look", Res.string.settings_section_player),
         SettingsSectionInfo(SettingsCategory.APPEARANCE, "night_mode", Res.string.settings_section_night_mode),

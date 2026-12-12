@@ -29,6 +29,7 @@ import com.maxrave.logger.Logger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
@@ -197,6 +198,29 @@ internal class DataStoreManagerImpl(
         withContext(Dispatchers.IO) {
             settingsDataStore.edit { settings ->
                 settings[stringPreferencesKey(key)] = value
+            }
+        }
+    }
+
+    // distinctUntilChanged: the settings file is rewritten every few seconds (the playback position
+    // save), and without it every one of those writes would wake whoever reads this map.
+    override fun getStrings(keys: Collection<String>): Flow<Map<String, String?>> =
+        settingsDataStore.data
+            .map { preferences -> keys.associateWith { preferences[stringPreferencesKey(it)] } }
+            .distinctUntilChanged()
+
+    override suspend fun putStrings(values: Map<String, String?>) {
+        // Off the caller's thread for the same reason as putString.
+        withContext(Dispatchers.IO) {
+            settingsDataStore.edit { settings ->
+                values.forEach { (name, value) ->
+                    val key = stringPreferencesKey(name)
+                    if (value == null) {
+                        settings.remove(key)
+                    } else {
+                        settings[key] = value
+                    }
+                }
             }
         }
     }
@@ -2025,8 +2049,8 @@ internal class DataStoreManagerImpl(
         val REVERB_ENABLED = stringPreferencesKey("reverb_enabled")
         val REVERB_PRESET = stringPreferencesKey("reverb_preset")
         val REVERB_MIX = stringPreferencesKey("reverb_mix")
-        val SPOTIFY_CANVAS = stringPreferencesKey("spotify_canvas")
-        val AM_ANIMATED_ARTWORK = stringPreferencesKey("am_animated_artwork")
+        val SPOTIFY_CANVAS = stringPreferencesKey(DataStoreManager.KEY_SPOTIFY_CANVAS)
+        val AM_ANIMATED_ARTWORK = stringPreferencesKey(DataStoreManager.KEY_AM_ANIMATED_ARTWORK)
         val SPOTIFY_CLIENT_TOKEN = stringPreferencesKey("spotify_client_token")
         val SPOTIFY_CLIENT_TOKEN_EXPIRES = longPreferencesKey("spotify_client_token_expires")
         val SPOTIFY_PERSONAL_TOKEN = stringPreferencesKey("spotify_personal_token")
@@ -2035,11 +2059,11 @@ internal class DataStoreManagerImpl(
         val TIDAL_CLIENT_SECRET = stringPreferencesKey("tidal_client_secret")
         val HOME_LIMIT = intPreferencesKey("home_limit")
         val CHART_KEY = stringPreferencesKey("chart_key")
-        val THEME_MODE = stringPreferencesKey("theme_mode")
-        val THEME_COLOR_SOURCE = stringPreferencesKey("theme_color_source")
-        val CUSTOM_THEME_COLOR = stringPreferencesKey("custom_theme_color")
-        val NOW_PLAYING_STYLE = stringPreferencesKey("now_playing_style")
-        val LYRICS_STYLE = stringPreferencesKey("lyrics_style")
+        val THEME_MODE = stringPreferencesKey(DataStoreManager.KEY_THEME_MODE)
+        val THEME_COLOR_SOURCE = stringPreferencesKey(DataStoreManager.KEY_THEME_COLOR_SOURCE)
+        val CUSTOM_THEME_COLOR = stringPreferencesKey(DataStoreManager.KEY_CUSTOM_THEME_COLOR)
+        val NOW_PLAYING_STYLE = stringPreferencesKey(DataStoreManager.KEY_NOW_PLAYING_STYLE)
+        val LYRICS_STYLE = stringPreferencesKey(DataStoreManager.KEY_LYRICS_STYLE)
         val ROMANIZATION_LANGUAGES = stringPreferencesKey("romanization_languages")
         val LYRICS_OFFSET_MS = intPreferencesKey("lyrics_offset_ms")
         val USING_PROXY = stringPreferencesKey("using_proxy")
@@ -2077,14 +2101,14 @@ internal class DataStoreManagerImpl(
 
         val BACKUP_DOWNLOADED = stringPreferencesKey("backup_downloaded")
 
-        val LIQUID_GLASS = stringPreferencesKey("liquid_glass")
-        val GLASS_STYLE = stringPreferencesKey("glass_style")
-        val BATTERY_SAVER = stringPreferencesKey("battery_saver")
-        val LARGE_TITLES = stringPreferencesKey("large_titles")
+        val LIQUID_GLASS = stringPreferencesKey(DataStoreManager.KEY_LIQUID_GLASS)
+        val GLASS_STYLE = stringPreferencesKey(DataStoreManager.KEY_GLASS_STYLE)
+        val BATTERY_SAVER = stringPreferencesKey(DataStoreManager.KEY_BATTERY_SAVER)
+        val LARGE_TITLES = stringPreferencesKey(DataStoreManager.KEY_LARGE_TITLES)
         val FAST_STREAM_LOADING = stringPreferencesKey("fast_stream_loading")
-        val APPLE_LAYOUT = stringPreferencesKey("apple_layout")
+        val APPLE_LAYOUT = stringPreferencesKey(DataStoreManager.KEY_APPLE_LAYOUT)
         val SHOW_MIX_TAB = stringPreferencesKey("show_mix_tab")
-        val APP_FONT = stringPreferencesKey("app_font")
+        val APP_FONT = stringPreferencesKey(DataStoreManager.KEY_APP_FONT)
 
         val EXPLICIT_CONTENT_ENABLED = stringPreferencesKey("explicit_content_enabled")
 
