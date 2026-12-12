@@ -616,18 +616,23 @@ fun FullscreenLyricsContent(
         )
     }
     if (showNowPlayingSheet) {
-        NowPlayingBottomSheet(
-            onDismiss = {
-                showNowPlayingSheet = false
-            },
-            navController = navController,
-            onNavigateToOtherScreen = {
-                onDismiss()
-            },
-            song = null,
-            setSleepTimerEnable = true,
-            changeMainLyricsProviderEnable = true,
-        )
+        // This page is a window of its own (a sheet on Android, a Popup on Desktop) above the app and
+        // the player, so a glass sheet drawn by either one's host would open UNDER it, unseen. No
+        // host: the ⋯ sheet opens as an ordinary sheet window on top.
+        CompositionLocalProvider(LocalGlassMenuHost provides null) {
+            NowPlayingBottomSheet(
+                onDismiss = {
+                    showNowPlayingSheet = false
+                },
+                navController = navController,
+                onNavigateToOtherScreen = {
+                    onDismiss()
+                },
+                song = null,
+                setSleepTimerEnable = true,
+                changeMainLyricsProviderEnable = true,
+            )
+        }
     }
 
     screenDataState.lyricsData?.let { lyricsData ->

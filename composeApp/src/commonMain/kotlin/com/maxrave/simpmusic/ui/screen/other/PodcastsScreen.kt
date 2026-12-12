@@ -117,10 +117,13 @@ fun PodcastScreen(
     }
     var shouldHideTopBar by rememberSaveable { mutableStateOf(false) }
 
-    var currentTrack by rememberSaveable {
+    // remember, not rememberSaveable: a Track cannot go into a Bundle, so saving it threw on turning the
+    // screen (or leaving the page) once an episode's ⋯ had been opened. The flag goes with it, or a
+    // rotation would bring back an open sheet with no episode.
+    var currentTrack by remember {
         mutableStateOf<Track?>(null)
     }
-    var shouldShowMoreBottomSheet by rememberSaveable { mutableStateOf(false) }
+    var shouldShowMoreBottomSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(key1 = firstItemVisible) {
         shouldHideTopBar = !firstItemVisible

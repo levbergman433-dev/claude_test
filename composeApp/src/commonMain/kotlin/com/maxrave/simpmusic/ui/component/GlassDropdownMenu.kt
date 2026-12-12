@@ -1,5 +1,6 @@
 package com.maxrave.simpmusic.ui.component
 
+import androidx.compose.runtime.currentCompositionLocalContext
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -117,7 +118,9 @@ fun GlassDropdownMenu(
                         .clip(MenuShape)
                         // Light, because the blur now does the frosting: the same weight of tint the
                         // glass buttons carry, not the near-opaque body a blur-less menu needs.
-                        .background(if (dark) Color.Black.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.42f))
+                        // Over a bright page 0.24 left white text near 1.8:1; 0.5 / 0.6 keeps it readable
+                        // while the window blur still shows through as frost.
+                        .background(if (dark) Color.Black.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.6f))
                         .drawBehind { drawRect(glassSheen(dark, size.height)) }
                         .border(1.dp, glassRim(dark), MenuShape)
                         .verticalScroll(rememberScrollState())
@@ -175,6 +178,7 @@ private fun LiquidGlassMenu(
     val latestDismiss by rememberUpdatedState(onDismissRequest)
     val token = remember { Any() }
     val anchorRect = anchor
+    val locals = currentCompositionLocalContext
     DisposableEffect(host, expanded, anchorRect) {
         if (expanded && anchorRect != null) {
             host.show(
@@ -185,6 +189,7 @@ private fun LiquidGlassMenu(
                     modifier = modifier,
                     onDismissRequest = { latestDismiss() },
                     content = { latestContent() },
+                    locals = locals,
                 ),
             )
         } else {

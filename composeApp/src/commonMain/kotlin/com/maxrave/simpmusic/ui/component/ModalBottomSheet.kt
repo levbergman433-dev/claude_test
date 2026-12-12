@@ -1,5 +1,6 @@
 package com.maxrave.simpmusic.ui.component
 
+import androidx.compose.runtime.CompositionLocalProvider
 import simpmusic.composeapp.generated.resources.save_queue_as_playlist
 import androidx.compose.runtime.collectAsState
 import com.maxrave.domain.repository.ListenTogetherRepository
@@ -1045,14 +1046,18 @@ fun QueueBottomSheet(
     }
 
     // Composed before the queue's own sheet but entered later, on a tap, so it attaches on top.
+    // No glass host: the queue is a window of its own, and a glass sheet would be drawn by the host
+    // of whatever opened the queue — in a window under this one, where it cannot be seen.
     moreFor?.let { (index, track) ->
-        NowPlayingBottomSheet(
-            onDismiss = { moreFor = null },
-            navController = navController,
-            song = track.toSongEntity(),
-            queuePosition = QueuePosition(index, track.videoId),
-            onNavigateToOtherScreen = onNavigateToOtherScreen,
-        )
+        CompositionLocalProvider(LocalGlassMenuHost provides null) {
+            NowPlayingBottomSheet(
+                onDismiss = { moreFor = null },
+                navController = navController,
+                song = track.toSongEntity(),
+                queuePosition = QueuePosition(index, track.videoId),
+                onNavigateToOtherScreen = onNavigateToOtherScreen,
+            )
+        }
     }
     if (showSaveQueue) {
         CreateLocalPlaylistSheet(

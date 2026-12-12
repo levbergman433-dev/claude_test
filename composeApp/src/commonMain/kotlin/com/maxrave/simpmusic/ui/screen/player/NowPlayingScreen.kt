@@ -900,14 +900,18 @@ fun NowPlayingScreenContent(
         )
     }
 
+    // The Apple Music queue row's ⋯: drawn by the player's own host, like the player's ⋯ sheet. The
+    // app's host draws in the main window, under the player, where the sheet could not be seen.
     queueMoreFor?.let { (index, track) ->
-        NowPlayingBottomSheet(
-            onDismiss = { queueMoreFor = null },
-            navController = navController,
-            song = track.toSongEntity(),
-            queuePosition = QueuePosition(index, track.videoId),
-            onNavigateToOtherScreen = { onDismiss() },
-        )
+        CompositionLocalProvider(LocalGlassMenuHost provides npGlassHost) {
+            NowPlayingBottomSheet(
+                onDismiss = { queueMoreFor = null },
+                navController = navController,
+                song = track.toSongEntity(),
+                queuePosition = QueuePosition(index, track.videoId),
+                onNavigateToOtherScreen = { onDismiss() },
+            )
+        }
     }
 
     if (showInfoBottomSheet) {

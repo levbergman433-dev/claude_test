@@ -129,7 +129,9 @@ class MainActivity : AppCompatActivity() {
         }
         Logger.d("MainActivity", "onCreate: ")
         val data = (intent?.data ?: intent?.getStringExtra(Intent.EXTRA_TEXT)?.toUri())?.toKmpUriOrNull()
-        if (data != null) {
+        // Only on a fresh start. A recreated activity (turning the screen) keeps its launch intent, so
+        // this used to hand the same link to the app again on every rotation: a shared song restarted.
+        if (data != null && savedInstanceState == null) {
             viewModel.setIntent(
                 GenericIntent(
                     action = intent.action,
@@ -237,7 +239,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        if (!EasyPermissions.hasPermissions(this, Manifest.permission.POST_NOTIFICATIONS)) {
+        // Asked on a fresh start only: on a recreation (turning the screen) it showed the prompt again.
+        if (savedInstanceState == null && !EasyPermissions.hasPermissions(this, Manifest.permission.POST_NOTIFICATIONS)) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val doNotAsk = getString("notification_permission_do_not_ask")
                 if (doNotAsk != "true") {

@@ -1,5 +1,16 @@
 package com.maxrave.simpmusic.ui.component
 
+import androidx.compose.runtime.CompositionLocalContext
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.currentCompositionLocalContext
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.graphics.Shape
+import com.maxrave.simpmusic.ui.theme.LocalIsDarkTheme
+import com.maxrave.simpmusic.ui.theme.LocalAppleGlass
+import com.maxrave.simpmusic.ui.theme.LocalLiquidGlassEnabled
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
@@ -212,6 +223,10 @@ internal class ActiveGlassSheet(
     val token: Any,
     val onDismissRequest: () -> Unit,
     val content: @Composable ColumnScope.() -> Unit,
+    // The caller's CompositionLocals. The sheet is composed at the overlay, so without them it
+    // read the overlay's theme: a sheet opened from a ForceDarkContent page in the light theme
+    // came out light, under rows coloured for dark.
+    val locals: CompositionLocalContext,
 )
 
 internal class ActiveGlassMenu(
@@ -221,11 +236,66 @@ internal class ActiveGlassMenu(
     val modifier: Modifier,
     val onDismissRequest: () -> Unit,
     val content: @Composable ColumnScope.() -> Unit,
+    // The caller's CompositionLocals, as for [ActiveGlassSheet].
+    val locals: CompositionLocalContext? = null,
 )
 
 val LocalGlassMenuHost = staticCompositionLocalOf<GlassMenuHost?> { null }
 
 private val GlassMenuShape = RoundedCornerShape(24.dp)
+
+/**
+ * The glass of an open sheet or menu: a THICK material, unlike the thin glass of buttons and bars.
+ *
+ * Sheets used the shared [liquidGlass] look, built for small controls: about 6dp of blur, a 16%
+ * tint and a lens a quarter of the surface deep. Stretched over a whole sheet that let the page
+ * through almost untouched — over the player its title row and round buttons read sharp right
+ * through the rows of the ⋯ sheet, and over an artwork background the rows were hard to read.
+ * Apple's action sheets use a much denser material for exactly this reason. Here: [blurScale] ×
+ * the shared blur, a tint of [darkDensity] / [lightDensity] (the same in both glass styles), and a
+ * gentle lens.
+ *
+ * Under the glass sits an opaque floor. The glass refracts a snapshot of the page, and a snapshot
+ * cannot record a video: Media3 plays into a SurfaceView, which punches a transparent hole in the
+ * window that a graphics layer copies as transparent. Without a floor that hole stayed
+ * see-through, so the live video showed sharp through the sheet.
+ */
+@Composable
+private fun Modifier.thickGlass(
+    backdrop: Backdrop,
+    shape: Shape,
+    darkDensity: Float,
+    lightDensity: Float,
+    blurScale: Float,
+): Modifier {
+    val isDark = LocalIsDarkTheme.current
+    // Measured for white text over the worst case, a white area behind the glass: a dark tint of
+    // 0.68 keeps a sheet's rows above 4.5:1, where 0.46 fell to about 3.5:1.
+    val density = if (isDark) darkDensity else lightDensity
+    val floor = if (isDark) Color(0xFF121212) else Color(0xFFF4F4F4)
+    if (!LocalLiquidGlassEnabled.current) {
+        return this.clip(shape).background(floor)
+    }
+    val apple = LocalAppleGlass.current
+    // drawInteractiveGlass thins the tint to 60% in the Apple style; undo that so a sheet is equally
+    // readable in both styles.
+    val scrim = if (apple) density / 0.6f else density
+    return this
+        .background(floor, shape)
+        .drawInteractiveGlass(
+            isDark = isDark,
+            backdrop = backdrop,
+            layer = null,
+            luminance = { 0.5f },
+            shape = shape,
+            interaction = null,
+            blurScale = blurScale,
+            minScrim = scrim,
+            maxScrim = scrim,
+            appleStyle = apple,
+            refraction = 0.2f,
+        )
+}
 
 /**
  * Draws the open glass sheet and menu, if any. Place it at the root of the window, after
@@ -234,6 +304,9 @@ private val GlassMenuShape = RoundedCornerShape(24.dp)
 @Composable
 fun GlassMenuOverlay(host: GlassMenuHost) {
     val open = host.active != null || host.activeSheet != null
+    // Set once a snapshot has been attempted for this opening, whether or not it succeeded: a failed
+    // snapshot used to keep the overlay away for good, so the sheet was registered but never drawn.
+    var snapshotTried by remember { mutableStateOf(false) }
     LaunchedEffect(open) {
         if (open) {
             // Snapshot on open (see [GlassMenuHost.frozen]). Until it lands the layers stay hidden,
@@ -247,14 +320,18 @@ fun GlassMenuOverlay(host: GlassMenuHost) {
                 host.frozen.image = runCatching { host.backdrop.graphicsLayer.toImageBitmap() }.getOrNull()
             } finally {
                 host.capturing = false
+                snapshotTried = true
             }
         } else {
             // Kept through the sheet's slide-out, then released: it is a full-screen bitmap.
             delay(600)
             host.frozen.image = null
+            snapshotTried = false
         }
     }
-    if (host.frozen.image == null) return
+    // Without a snapshot the glass refracts nothing: the opaque floor and the tint still make a
+    // readable sheet.
+    if (host.frozen.image == null && !snapshotTried) return
     GlassSheetLayer(host)
     GlassMenuLayer(host)
 }
@@ -274,12 +351,14 @@ fun GlassSheet(
     val latestContent by rememberUpdatedState(content)
     val latestDismiss by rememberUpdatedState(onDismissRequest)
     val token = remember { Any() }
+    val locals = currentCompositionLocalContext
     DisposableEffect(host) {
         host.showSheet(
             ActiveGlassSheet(
                 token = token,
                 onDismissRequest = { latestDismiss() },
                 content = { latestContent() },
+                locals = locals,
             ),
         )
         onDispose { host.hideSheet(token) }
@@ -363,17 +442,24 @@ private fun GlassSheetLayer(host: GlassMenuHost) {
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = progress.value }
-                    .background(Color.Black.copy(alpha = 0.35f))
+                    // The same 50% every ModalBottomSheet in the app uses; 35% left a video above the
+                    // sheet bright enough to read as part of it.
+                    .background(Color.Black.copy(alpha = 0.5f))
                     .pointerInput(sheet.token) { detectTapGestures { sheet.onDismissRequest() } },
         )
         val maxSheetHeight = maxHeight * 0.88f
+        CompositionLocalProvider(sheet.locals) {
         Column(
             modifier =
                 Modifier
                     .align(Alignment.BottomCenter)
                     .windowInsetsPadding(WindowInsets.navigationBars)
+                    // A phone on its side: clear of the camera cutout, and no wider than a sheet
+                    // reads well (the same 640dp Material caps a ModalBottomSheet at).
+                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
                     .padding(horizontal = 8.dp)
                     .padding(bottom = 8.dp)
+                    .widthIn(max = 640.dp)
                     .fillMaxWidth()
                     .heightIn(max = maxSheetHeight)
                     .onSizeChanged { panelHeight = it.height }
@@ -381,12 +467,13 @@ private fun GlassSheetLayer(host: GlassMenuHost) {
                     .graphicsLayer {
                         translationY = (1f - progress.value) * (panelHeight + 64.dp.toPx()) + dragY
                     }.nestedScroll(dragToDismiss)
-                    .liquidGlass(glassBackdrop, GlassSheetShape, interactive = false)
+                    .thickGlass(glassBackdrop, GlassSheetShape, darkDensity = 0.68f, lightDensity = 0.72f, blurScale = 4f)
                     .clip(GlassSheetShape)
                     .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             content = sheet.content,
         )
+        }
     }
 }
 
@@ -419,6 +506,7 @@ private fun GlassMenuLayer(host: GlassMenuHost) {
         var alignedToEnd by remember(menu.token) { mutableStateOf(false) }
         Layout(
             content = {
+                CompositionLocalProvider(menu.locals ?: currentCompositionLocalContext) {
                 Column(
                     modifier =
                         menu.modifier
@@ -433,12 +521,13 @@ private fun GlassMenuLayer(host: GlassMenuHost) {
                                     TransformOrigin(if (alignedToEnd) 1f else 0f, if (opensUpward) 1f else 0f)
                             }.width(IntrinsicSize.Max)
                             .heightIn(max = 520.dp)
-                            .liquidGlass(glassBackdrop, GlassMenuShape, interactive = false)
+                            .thickGlass(glassBackdrop, GlassMenuShape, darkDensity = 0.62f, lightDensity = 0.68f, blurScale = 3f)
                             .clip(GlassMenuShape)
                             .verticalScroll(rememberScrollState())
                             .padding(vertical = 8.dp),
                     content = menu.content,
                 )
+                }
             },
         ) { measurables, constraints ->
             val placeable = measurables.first().measure(constraints.copy(minWidth = 0, minHeight = 0))

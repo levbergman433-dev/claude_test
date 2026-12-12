@@ -1,7 +1,6 @@
 package com.maxrave.simpmusic
 
 import androidx.compose.ui.graphics.Color
-import com.maxrave.simpmusic.expect.ui.layerBackdrop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.maxrave.simpmusic.ui.component.LocalPlaybackActive
@@ -860,11 +859,15 @@ fun App(
                                 Modifier
                                     .fillMaxSize()
                                     .then(
-                                        // Glass in this panel (the Desktop capsule player, the tablet mini
-                                        // player and the glass menus) refracts this. Off, everything there
-                                        // draws flat and nothing reads the recording, so skip it. Desktop
-                                        // follows the setting too since upstream 2.5.0.
+                                        // Desktop only: its capsule player and glass menus refract this whole
+                                        // area, sidebar included. Android tablets (and phones turned sideways,
+                                        // which take the tablet layout) record the content panel below instead.
+                                        // Never both: the panel sits INSIDE this Row, so recording the same layer
+                                        // here as well began a second recording of it while this one was still
+                                        // open, and Android threw "Recording currently in progress" from the
+                                        // draw pass — the crash on turning the screen with liquid glass on.
                                         if (isLiquidGlassEnabled == TRUE &&
+                                            isDesktopShell &&
                                             isTablet &&
                                             !isInFullscreen &&
                                             !isWebViewScreen
@@ -920,10 +923,17 @@ fun App(
                                         Modifier
                                             .fillMaxSize()
                                             .then(
-                                                // Tablets record the capsule's source here; Desktop records it on
-                                                // the Row above, which takes in the sidebar as well.
-                                                if (isLiquidGlassEnabled == TRUE && !isDesktopShell && isTablet && !isInFullscreen) {
-                                                    Modifier.layerBackdrop(backdrop)
+                                                // Tablets and sideways phones record the page here (and track it for
+                                                // the glass menus); Desktop records it on the Row above, which takes
+                                                // in the sidebar as well. The mini player is a sibling below, never
+                                                // inside the source it refracts.
+                                                if (isLiquidGlassEnabled == TRUE &&
+                                                    !isDesktopShell &&
+                                                    isTablet &&
+                                                    !isInFullscreen &&
+                                                    !isWebViewScreen
+                                                ) {
+                                                    Modifier.glassMenuHostSource(glassMenuHost)
                                                 } else {
                                                     Modifier
                                                 },

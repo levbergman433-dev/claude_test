@@ -30,11 +30,18 @@ import kotlin.math.roundToInt
 
 @Composable
 actual fun rememberFrostedMenuSupported(): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
     val context = LocalContext.current
-    return remember(context) {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            (context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager)?.isCrossWindowBlurEnabled == true
+    val windowManager = remember(context) { context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager } ?: return false
+    // Followed live, not read once: Android turns cross-window blur off at runtime (battery saver,
+    // tunnelled video playback), and a frosted menu without its blur is just a thin tint.
+    var enabled by remember(windowManager) { mutableStateOf(windowManager.isCrossWindowBlurEnabled) }
+    DisposableEffect(windowManager) {
+        val listener = java.util.function.Consumer<Boolean> { enabled = it }
+        windowManager.addCrossWindowBlurEnabledListener(listener)
+        onDispose { windowManager.removeCrossWindowBlurEnabledListener(listener) }
     }
+    return enabled
 }
 
 /**

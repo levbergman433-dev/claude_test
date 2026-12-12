@@ -85,16 +85,23 @@ rotate() {
     sleep 7
 }
 
-# After step $1: if the app is no longer running, notes it with the crash from this pass's logcat
-# and starts it again so the pass can go on. Uses the calling pass's $tag.
+# After step $1: if the app crashed since the last check, notes it with the start of the crash from
+# this pass's logcat and starts the app again so the pass can go on. A crash is counted in logcat,
+# not by the process: the crash screen (and the media service) keep the process alive. Uses the
+# calling pass's $tag; SEEN_FATALS is reset at the start of each pass.
 app_check() {
     alive || return 0
-    if ! adb shell pidof "$PKG" > /dev/null 2>&1; then
-        note "!! [$1] the app is not running"
+    local fatals line
+    fatals=$(grep -c "FATAL EXCEPTION" "$OUT/logcat-$tag.txt" 2>/dev/null)
+    if [ "${fatals:-0}" -gt "${SEEN_FATALS:-0}" ]; then
+        SEEN_FATALS=$fatals
+        note "!! [$1] the app crashed"
+        line=$(grep -n "FATAL EXCEPTION" "$OUT/logcat-$tag.txt" | tail -n 1 | cut -d: -f1)
         {
             echo "[crash after $1]"
-            grep -A 40 "FATAL EXCEPTION" "$OUT/logcat-$tag.txt" | tail -n 60
+            sed -n "${line},$((line + 35))p" "$OUT/logcat-$tag.txt"
         } >> "$STATS"
+        adb shell am force-stop "$PKG"
         timeout 90 adb shell am start -W -n "$PKG/$ACTIVITY" > /dev/null
         sleep 15
     fi
@@ -144,6 +151,7 @@ run_pass() {
     # The log-in warning would otherwise sit over Home in every first screenshot.
     set_prefs "now_playing_style=$style" "liquid_glass=$glass" "should_show_log_in_required_alert=FALSE"
     adb logcat -c
+    SEEN_FATALS=0
     adb logcat -v threadtime > "$OUT/logcat-$tag.txt" 2>/dev/null &
     local logcat_pid=$!
     rotate 0

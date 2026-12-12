@@ -42,14 +42,12 @@ actual fun FullScreenRotationImmersive(
                 show(WindowInsetsCompat.Type.systemBars())
                 systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             }
-            // restore original orientation when view disappears
-            activity.requestedOrientation =
-                when (originalOrientation) {
-                    Configuration.ORIENTATION_PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                    Configuration.ORIENTATION_LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                    else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                }
-            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            // Hand the orientation back to the sensor when the player is left. Not while the activity
+            // is only being recreated: forcing landscape above recreates it, this runs on the way out,
+            // and resetting here let the new activity start in portrait and force landscape again.
+            if (!activity.isChangingConfigurations) {
+                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
             onDispose.invoke()
         }
     }
