@@ -178,6 +178,18 @@ run_pass() {
         shot "library-scrolled-$tag"
         for _ in 1 2 3; do adb shell input swipe 540 700 540 1900 250; sleep 1; done
         frames "library-scroll-$tag"
+        # Settings: the landing page with the Looks, then one page further down, then sideways.
+        open_link "simpmusic://settings"
+        sleep 6
+        shot "settings-$tag"
+        adb shell input swipe 540 1700 540 900 300
+        sleep 2
+        shot "settings-scrolled-$tag"
+        rotate 1
+        shot "settings-land-$tag"
+        app_check "settings-land-$tag"
+        rotate 0
+        app_check "settings-back-$tag"
     fi
 
     open_link "simpmusic://watch?v=$SONG"

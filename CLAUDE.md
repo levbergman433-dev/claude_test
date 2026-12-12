@@ -1179,6 +1179,56 @@ if (getPlatform() == Platform.Android) {
     - The `song` rows are IGNORE-inserted first, because the pair table has a foreign key to `song.videoId`.
     - Buttons: the top bar of `QueueBottomSheet`, and a Save pill in the Apple Music queue header. Both open `CreateLocalPlaylistSheet(initialTitle = <queue's source>)`.
 
+- **Turning the screen: the crash, the landscape shell, and glass sheets made readable (2026-12-12)**:
+  - **The crash.** With liquid glass on, a phone turned sideways took the tablet layout, where the content Row and the panel Box inside it both recorded the same `LayerBackdrop`. The inner recording began while the outer one was still open, so Android threw `IllegalStateException: Recording currently in progress` from the draw pass, and every rotation landed on the crash screen. My v2.5.0 merge resolution had dropped upstream's `isDesktopShell` gate on the Row. **The rule: one recording per backdrop per layout, and every glass surface is a sibling of it.** Today that means:
+    - the phone shell records the content Box;
+    - Desktop records the Row, sidebar included;
+    - an Android tablet records the inner panel Box through `glassMenuHostSource`.
+  - **Smaller rotation fixes:**
+    - Podcasts kept a `Track` in `rememberSaveable`. A Track cannot go into a Bundle, so saving it threw.
+    - MainActivity replays the launch link and the notification prompt only when `savedInstanceState == null`.
+    - Fullscreen video skips its orientation reset while `isChangingConfigurations`.
+  - **A phone in landscape keeps the phone shell.** `useRailShell = isTablet && (isDesktopShell || !isCompactHeight)`, where `isCompactHeight` means the window is under `HEIGHT_DP_MEDIUM_LOWER_BOUND` (480dp). Width alone had classed a 914×411dp phone as a tablet. On a sideways phone (`isPhoneLandscape`):
+    - the glass bar (and the flat one) carries the mini player inline on its own row (`inlineMiniPlayer`);
+    - Now Playing opens as a full-width sheet (`sheetMaxWidth = Dp.Unspecified`);
+    - that sheet renders `NowPlayingContentLandscape`: artwork pager (or the video) on the left; the style's title row, the lyric strip (Apple styles), controls with shuffle and repeat, and `AppleMusicActionRow` on the right;
+    - its glass dismiss chevron and Bedtime/⋯ pill are drawn in a second pass over the recorded background, never inside it.
+  - **Tablets** keep the rail and the 35% side panel (`NowPlayingScreenContent(isSidePanel = true)`, with the Apple style's glass dismiss button in place of the grabber). With glass on, the rail is the new floating `LiquidGlassNavigationRail`, a sibling over the recorded panel; with glass off, the flat rail without the logo. The bottom bar, glass bar and rail share one saveable `selectedTab` in App.kt, so a rotation no longer lights Home over Library. `currentOrientation()` is `@Composable` now and reads the window.
+  - **Detail screens:** Album, Playlist and LocalPlaylist record `pinnedBackdrop` in both orientations, so their compact landscape bar keeps glass buttons after scrolling.
+  - **Glass sheets and menus are a THICK material** (`thickGlass` in `GlassMenuHost.kt`). They had borrowed the buttons' glass: about 6dp of blur, a 16% tint and a lens a quarter of the surface deep, so the page behind read almost sharp. Over the player, its title row and buttons showed right through the ⋯ sheet's rows. Now:
+    - blur is 4× the shared blur for sheets, 3× for menus;
+    - the tint is 0.68 dark / 0.72 light for sheets, 0.62 / 0.68 for menus (white text stays above 4.5:1 over a white page);
+    - the lens is gentle (`refraction = 0.2`);
+    - an opaque floor sits under the glass. The snapshot the glass refracts cannot record a video: Media3's SurfaceView punches a transparent hole, which stayed see-through to the live video.
+    - The scrim is 50%, like every other sheet.
+    - A failed snapshot still draws the sheet.
+    - Sheets and menus carry the caller's `CompositionLocalContext`, so a ForceDarkContent page's sheet is dark.
+    - Sheets are capped at 640dp and clear of a camera cutout.
+  - **A glass sheet must be drawn by a host in the window it opens over.**
+    - Sheets opened from windows above the player (the queue sheet's rows, the fullscreen lyrics page) provide `LocalGlassMenuHost provides null`. They open as ordinary sheet windows; before, they opened unseen in the main window underneath.
+    - The Apple Music queue row's sheet uses the player's `npGlassHost`.
+    - Frosted menus use a denser tint and follow `isCrossWindowBlurEnabled` live, since Android switches it off for battery saver and tunnelled video.
+  - **Settings, rebuilt.**
+    - **Landing page:** a large title, search, a "Looks" carousel, then the seven categories in three iOS-style cards. Each row has a coloured icon tile and a one-line summary (`SettingsLanding.kt`).
+    - **Looks** (`ui/theme/UiPresets.kt`, `SettingsLooks.kt`) are six one-tap presets: Liquid Glass, Apple Music, Classic, Material You, OLED and Battery saver. Each writes every look key in one `DataStoreManager.putStrings` edit, with Undo. The active one is read back off the stored values (`activePreset`), so hand edits show "Custom".
+    - **Write looks through `putStrings`/`getStrings` (new on `DataStoreManager`), not the per-setting setters.** Those setters used to re-start a collector on every call. That leak is fixed: `getData()` starts its collectors once per ViewModel, and 48 setters no longer re-call their getter.
+    - **Every section is a `SettingGroup` card**, with a quieter uppercase header.
+    - **Moved rows:** Battery saver now lives in Appearance › Motion & battery, and Lyrics style sits beside Now Playing style.
+    - **Playback is split into** Streaming, Downloads, Video & radio, Sound, Crossfade and Behaviour.
+    - **About gains** Version and Open-source licenses.
+    - **Connected services gains** a Listen Together settings row.
+    - **Search and chips** hide rows that do not exist on this platform (`available` on `SettingsSearchEntry` and `SettingsSectionInfo`).
+    - **Fixed:**
+      - the AI provider dialog used to switch Gemini users to OpenAI;
+      - dialogs survived a rotation holding dead lambdas (now cleared on dispose);
+      - the storage bar's database slice was never drawn;
+      - hardcoded English strings are now resources.
+    - **`simpmusic://settings`** opens Settings.
+  - **Emulator smoke test.**
+    - Each full pass turns the screen on Home, Library, Settings and Now Playing, and screenshots each landscape layout plus the player's ⋯ sheet.
+    - A crash is detected by counting `FATAL EXCEPTION` in logcat. The crash screen and the media service keep the process alive, so `pidof` cannot tell.
+    - Run 88 showed the crash on every rotation with glass on; run 89, with the fix, showed none.
+
 ## 🔄 CLAUDE.md Auto-Update Rule (MANDATORY)
 
 After completing any of the following types of changes, the AI agent **MUST** update this CLAUDE.md file:
@@ -1203,6 +1253,6 @@ After completing any of the following types of changes, the AI agent **MUST** up
 
 *This document helps AI Agents quickly understand the SimpMusic project. Update regularly when there are major changes to architecture or structure.*
 
-**Last updated**: 2026-11-03
+**Last updated**: 2026-12-12
 **Project version**: Check latest release on GitHub
 **Maintained by**: maxrave-dev and contributors

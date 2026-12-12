@@ -1,5 +1,6 @@
 package com.maxrave.simpmusic
 
+import com.maxrave.simpmusic.ui.navigation.destination.home.SettingsDestination
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
@@ -465,6 +466,11 @@ fun App(
                         } else {
                             viewModel.makeToast(getString(Res.string.this_link_is_not_supported))
                         }
+                    }
+
+                    // simpmusic://settings — Settings, on its landing page with the Looks.
+                    "settings" -> {
+                        navController.navigate(SettingsDestination) { launchSingleTop = true }
                     }
 
                     // simpmusic://player — opens the player over whatever is on screen, for a shortcut
