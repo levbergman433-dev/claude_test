@@ -1,5 +1,7 @@
 package com.maxrave.simpmusic.ui.screen.home
 
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -110,6 +112,10 @@ internal fun SettingsLooksCarousel(
     // tapping a card must not slide the row under the finger.
     LaunchedEffect(loaded) {
         if (!loaded || active == null) return@LaunchedEffect
+        // When the values are already in memory (a second visit), this runs before the row's first
+        // layout, which reports no visible cards at all; reading that would scroll every time, even
+        // to a card already in view. Wait for the cards to be laid out first.
+        snapshotFlow { rowState.layoutInfo.totalItemsCount }.first { it > 0 }
         val info = rowState.layoutInfo
         val shown =
             info.visibleItemsInfo.any {

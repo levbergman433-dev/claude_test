@@ -61,7 +61,7 @@ enum class UiPreset(
      * the same rule that hides the Apple lyrics style from Settings. [wallpaperSupported] is false
      * wherever the system offers no wallpaper colours, and Material You then keeps the default seed.
      */
-    fun values(
+    fun settings(
         blurSupported: Boolean,
         wallpaperSupported: Boolean,
     ): Map<String, String> {
@@ -192,7 +192,7 @@ enum class UiPreset(
 private const val MENU_BUTTON_M = "M"
 private const val MENU_BUTTON_L = "L"
 
-/** The settings every look writes; the few extras are added per look in [UiPreset.values]. */
+/** The settings every look writes; the few extras are added per look in [UiPreset.settings]. */
 private fun look(
     themeMode: String,
     accent: String,
@@ -271,7 +271,7 @@ fun activePreset(
     wallpaperSupported: Boolean,
 ): UiPreset? =
     UiPreset.entries.firstOrNull { preset ->
-        preset.values(blurSupported, wallpaperSupported).all { (key, value) ->
+        preset.settings(blurSupported, wallpaperSupported).all { (key, value) ->
             (stored[key] ?: UI_LOOK_DEFAULTS[key]) == value
         }
     }

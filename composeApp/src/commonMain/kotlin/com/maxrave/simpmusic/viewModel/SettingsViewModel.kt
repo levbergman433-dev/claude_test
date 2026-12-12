@@ -301,7 +301,7 @@ class SettingsViewModel(
         viewModelScope.launch {
             uiPresetMutex.withLock {
                 val before = dataStoreManager.getStrings(UI_LOOK_KEYS).first()
-                dataStoreManager.putStrings(preset.values(isLyricsBlurSupported(), isWallpaperDynamicColorSupported()))
+                dataStoreManager.putStrings(preset.settings(isLyricsBlurSupported(), isWallpaperDynamicColorSupported()))
                 _presetUndo.value = UiPresetUndo(preset, before)
                 log("Applied look ${preset.name}")
             }
