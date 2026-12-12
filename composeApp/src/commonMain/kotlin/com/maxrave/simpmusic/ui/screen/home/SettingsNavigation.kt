@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.maxrave.simpmusic.ui.component.settingGroupColor
 import com.maxrave.simpmusic.ui.icon.ArrowForwardIos
 import com.maxrave.simpmusic.ui.icon.Close
 import com.maxrave.simpmusic.ui.icon.Search
@@ -34,6 +35,7 @@ import com.maxrave.simpmusic.ui.icon.SimpIcons
 import com.maxrave.simpmusic.ui.theme.typo
 import org.jetbrains.compose.resources.stringResource
 import simpmusic.composeapp.generated.resources.Res
+import simpmusic.composeapp.generated.resources.clear
 import simpmusic.composeapp.generated.resources.settings_search_empty
 import simpmusic.composeapp.generated.resources.settings_search_hint
 
@@ -49,17 +51,6 @@ internal fun LazyListScope.sectionItem(
 ) {
     order += key
     item(key = key, content = content)
-}
-
-/** The name of a group of rows inside a Settings page. */
-@Composable
-internal fun SettingsSectionHeader(title: String) {
-    Text(
-        text = title,
-        style = typo().labelMedium,
-        color = MaterialTheme.colorScheme.onBackground,
-        modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
-    )
 }
 
 @Composable
@@ -99,7 +90,7 @@ internal fun SettingsSearchField(
         if (query.isNotEmpty()) {
             Icon(
                 SimpIcons.Close,
-                contentDescription = "Clear",
+                contentDescription = stringResource(Res.string.clear),
                 tint = colors.onSurfaceVariant,
                 modifier = Modifier.size(20.dp).clip(RoundedCornerShape(50)).clickable { onQueryChange("") },
             )
@@ -125,8 +116,12 @@ internal fun SettingsSearchResults(
     val sectionTitles = settingsSections.associate { it.key to stringResource(it.title) }
     val categories = SettingsCategory.entries.map { it to stringResource(it.title) }
     val matchingCategories = categories.filter { (_, title) -> matches(title) }
+    // A setting this device does not draw (an Android-only row on Desktop, Last.fm in a build without
+    // its keys) would open its page and scroll nowhere, so it is not offered.
+    val sectionAvailable = settingsSections.associate { it.key to it.available() }
     val matchingSettings =
         settingsSearchIndex
+            .filter { it.available() && sectionAvailable[it.section] != false }
             .map { entry ->
                 Triple(entry, stringResource(entry.title), entry.subtitle?.let { stringResource(it) })
             }.filter { (entry, title, subtitle) ->
@@ -142,7 +137,8 @@ internal fun SettingsSearchResults(
         )
         return
     }
-    Column(modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) {
+    // The same card as the setting groups, so results look like the rows they lead to.
+    Column(modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(settingGroupColor().copy(alpha = 0.5f))) {
         val rows = matchingCategories.size + matchingSettings.size
         var shown = 0
         matchingCategories.forEach { (entry, title) ->

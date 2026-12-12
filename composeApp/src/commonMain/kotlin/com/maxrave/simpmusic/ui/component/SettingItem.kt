@@ -30,22 +30,32 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.text.toUpperCase
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.maxrave.simpmusic.Platform
 import com.maxrave.simpmusic.extension.greyScale
 import com.maxrave.simpmusic.getPlatform
 import com.maxrave.simpmusic.ui.theme.LocalIsDarkTheme
 import com.maxrave.simpmusic.ui.theme.typo
 
+/**
+ * One row of a Settings card: a title, a line saying what it is set to or what it does, and an
+ * optional switch.
+ *
+ * [smallSubtitle] is accepted and ignored. A quarter of the rows asked for 11sp descriptions and the
+ * rest got 13sp, with no rule behind which was which, so every subtitle is now the same size; the
+ * parameter stays so the call sites do not all have to change at once.
+ */
 @Composable
 fun SettingItem(
     title: String = "Title",
     subtitle: String = "Subtitle",
-    smallSubtitle: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") smallSubtitle: Boolean = false,
     isEnable: Boolean = true,
     onClick: (() -> Unit)? = null,
     switch: Pair<Boolean, ((Boolean) -> Unit)>? = null,
@@ -111,21 +121,27 @@ fun SettingItem(
             ) {
                 Text(
                     text = title,
-                    style = typo().labelMedium,
+                    // Medium, not the type scale's bold: bold titles on every row made the list read
+                    // as a column of headings, and the group headers above them as just more rows.
+                    style = typo().labelMedium.copy(fontWeight = FontWeight.Medium),
                     color = if (isEnable) MaterialTheme.colorScheme.onSurface else disabledContentColor,
                 )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = subtitle,
-                    style = if (smallSubtitle) typo().bodySmall else typo().bodyMedium,
-                    color = if (isEnable) Color.Unspecified else disabledContentColor,
-                    // No maxLines: with a cap and no overflow set, Compose defaults to Clip and cut
-                    // the second line through the middle of the glyphs, with no ellipsis to show
-                    // anything was missing. A settings list scrolls vertically anyway, and these
-                    // descriptions are translated — German and Vietnamese run longer than the
-                    // English they were sized against, so any fixed cap just moves the problem to
-                    // another language.
-                )
+                // Some rows have no value to show yet (an empty proxy password, say); a blank line
+                // under the title would only make that row taller than its neighbours.
+                if (subtitle.isNotEmpty()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        style = typo().bodyMedium,
+                        color = if (isEnable) MaterialTheme.colorScheme.onSurfaceVariant else disabledContentColor,
+                        // No maxLines: with a cap and no overflow set, Compose defaults to Clip and
+                        // cut the second line through the middle of the glyphs, with no ellipsis to
+                        // show anything was missing. A settings list scrolls vertically anyway, and
+                        // these descriptions are translated — German and Vietnamese run longer than
+                        // the English they were sized against, so any fixed cap just moves the
+                        // problem to another language.
+                    )
+                }
 
                 otherView?.let {
                     Spacer(Modifier.height(16.dp))
@@ -174,23 +190,25 @@ fun SettingItem(
 
 /**
  * One group of the Settings screen, laid out the way Apple Music groups its settings: a small
- * header above, the rows on one rounded card, and an optional note under the card ([footer]).
+ * header above ([title], left out when null), the rows on one rounded card, and an optional note
+ * under the card ([footer]).
  */
 @Composable
 fun SettingGroup(
-    title: String,
+    title: String?,
     modifier: Modifier = Modifier,
     footer: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val cardColor = settingGroupColor()
     Column(modifier.fillMaxWidth().padding(top = 24.dp)) {
-        Text(
-            text = title.toUpperCase(Locale.current),
-            // The headers' size from before the groups; only the weight drops, so they step back.
-            style = typo().labelMedium.copy(fontWeight = FontWeight.Normal),
-            modifier = Modifier.padding(start = SettingRowPaddingHorizontal, end = SettingRowPaddingHorizontal, bottom = 8.dp),
-        )
+        if (title != null) {
+            Text(
+                text = title.toUpperCase(Locale.current),
+                style = settingGroupHeaderStyle(),
+                modifier = Modifier.padding(start = SettingRowPaddingHorizontal, end = SettingRowPaddingHorizontal, bottom = 6.dp),
+            )
+        }
         Column(
             modifier =
                 Modifier
@@ -211,6 +229,17 @@ fun SettingGroup(
         }
     }
 }
+
+/**
+ * The small uppercase label over a Settings group. Quieter than a row on purpose: it used to be the
+ * rows' own 16sp, so a header read as one more row and the page as one long list.
+ */
+@Composable
+internal fun settingGroupHeaderStyle(): TextStyle =
+    typo().bodyMedium.copy(
+        letterSpacing = 0.4.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 
 // One step off the page the card sits on. Android's page is the theme background (black, or
 // #FAFAFA); Desktop's is a panel, and its light panel is already surfaceContainer — the card's

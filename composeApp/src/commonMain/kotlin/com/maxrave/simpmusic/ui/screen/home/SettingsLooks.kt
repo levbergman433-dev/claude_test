@@ -52,6 +52,7 @@ import androidx.compose.ui.text.toUpperCase
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.maxrave.simpmusic.ui.component.settingGroupColor
+import com.maxrave.simpmusic.ui.component.settingGroupHeaderStyle
 import com.maxrave.simpmusic.ui.icon.Check
 import com.maxrave.simpmusic.ui.icon.Replay
 import com.maxrave.simpmusic.ui.icon.SimpIcons
@@ -124,7 +125,7 @@ internal fun SettingsLooksCarousel(
             // The same small header the setting groups wear, so the carousel reads as one of them.
             Text(
                 text = stringResource(Res.string.settings_looks_header).toUpperCase(Locale.current),
-                style = typo().labelMedium.copy(fontWeight = FontWeight.Normal),
+                style = settingGroupHeaderStyle(),
                 maxLines = 1,
                 modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
             )

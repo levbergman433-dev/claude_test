@@ -33,7 +33,6 @@ import com.maxrave.domain.repository.CommonRepository
 import com.maxrave.domain.repository.LyricsRomanizerRepository
 import com.maxrave.domain.repository.SongRepository
 import com.maxrave.domain.utils.LocalResource
-import com.maxrave.logger.LogLevel
 import com.maxrave.logger.Logger
 import com.maxrave.simpmusic.expect.isOnUnmeteredNetwork
 import com.maxrave.simpmusic.viewModel.base.BaseViewModel
@@ -329,23 +328,45 @@ class SettingsViewModel(
 
     fun getAudioSessionId() = mediaPlayerHandler.player.audioSessionId
 
+    /**
+     * Guards the collectors [getData] starts. Settings calls getData() on every visit and on every
+     * rotation, because this view model outlives both, and almost every getter it calls starts a
+     * collector that never ends. Started once they keep their values current for the life of the
+     * view model; started again, each visit left another set of about sixty behind, all woken by
+     * every DataStore write, the playback position saved every few seconds included. The setters no
+     * longer re-call their getters for the same reason.
+     */
+    private var settingCollectorsStarted = false
+
     fun getData() {
+        // One-shot reads, repeated on every visit: cache sizes and free space change outside
+        // DataStore, and a restore calls this to refresh them.
+        getPlayerCacheSize()
+        getDownloadedCacheSize()
+        getCanvasCache()
+        getLastCheckForUpdate()
+        getSponsorBlockEnabled()
+        getSponsorBlockCategories()
+        viewModelScope.launch {
+            calculateDataFraction(
+                cacheRepository,
+            )?.let {
+                _fraction.value = it
+            }
+        }
+        if (settingCollectorsStarted) return
+        settingCollectorsStarted = true
         getLocation()
         getLanguage()
         getQuality()
-        getPlayerCacheSize()
-        getDownloadedCacheSize()
         getPlayerCacheLimit()
         getLoggedIn()
         getNormalizeVolume()
         getSkipSilent()
         getSavedPlaybackState()
         getSendBackToGoogle()
-        getLastCheckForUpdate()
-        getSponsorBlockEnabled()
-        getSponsorBlockCategories()
         getTranslationLanguage()
-        getYoutubeSubtitleLanguage()
+        // getYoutubeSubtitleLanguage() is not here: init already started it.
         getLyricsProvider()
         getLyricsOffsetMs()
         getUseTranslation()
@@ -360,7 +381,6 @@ class SettingsViewModel(
         getSpotifyCanvas()
         getAMAnimatedArtwork()
         getUsingProxy()
-        getCanvasCache()
         getAutoCheckUpdate()
         getAIProvider()
         getAIApiKey()
@@ -394,13 +414,6 @@ class SettingsViewModel(
         getAutoBackupFrequency()
         getAutoBackupMaxFiles()
         getAutoBackupLastTime()
-        viewModelScope.launch {
-            calculateDataFraction(
-                cacheRepository,
-            )?.let {
-                _fraction.value = it
-            }
-        }
     }
 
     private fun getLocalTrackingEnabled() {
@@ -414,7 +427,6 @@ class SettingsViewModel(
     fun setLocalTrackingEnabled(enabled: Boolean) {
         viewModelScope.launch {
             dataStoreManager.setLocalTrackingEnabled(enabled)
-            getLocalTrackingEnabled()
         }
     }
 
@@ -429,7 +441,6 @@ class SettingsViewModel(
     fun setBlogNotificationEnabled(enabled: Boolean) {
         viewModelScope.launch {
             dataStoreManager.setBlogNotificationEnabled(enabled)
-            getBlogNotificationEnabled()
         }
     }
 
@@ -444,7 +455,6 @@ class SettingsViewModel(
     fun setDownloadQuality(quality: String) {
         viewModelScope.launch {
             dataStoreManager.setDownloadQuality(quality)
-            getDownloadQuality()
         }
     }
 
@@ -465,7 +475,6 @@ class SettingsViewModel(
             if (VIDEO_QUALITY.items.contains(quality)) {
                 dataStoreManager.setVideoDownloadQuality(quality)
             }
-            getVideoDownloadQuality()
         }
     }
 
@@ -480,7 +489,6 @@ class SettingsViewModel(
     fun setKeepYouTubePlaylistOffline(keep: Boolean) {
         viewModelScope.launch {
             dataStoreManager.setKeepYouTubePlaylistOffline(keep)
-            getKeepYouTubePlaylistOffline()
         }
     }
 
@@ -495,7 +503,6 @@ class SettingsViewModel(
     fun setCombineLocalAndYouTubeLiked(combine: Boolean) {
         viewModelScope.launch {
             dataStoreManager.setCombineLocalAndYouTubeLiked(combine)
-            getCombineLocalAndYouTubeLiked()
         }
     }
 
@@ -510,7 +517,6 @@ class SettingsViewModel(
     fun setCrossfadeEnabled(enabled: Boolean) {
         viewModelScope.launch {
             dataStoreManager.setCrossfadeEnabled(enabled)
-            getCrossfadeEnabled()
         }
     }
 
@@ -525,7 +531,6 @@ class SettingsViewModel(
     fun setCrossfadeDuration(duration: Int) {
         viewModelScope.launch {
             dataStoreManager.setCrossfadeDuration(duration)
-            getCrossfadeDuration()
         }
     }
 
@@ -540,7 +545,6 @@ class SettingsViewModel(
     fun setCrossfadeDjMode(enabled: Boolean) {
         viewModelScope.launch {
             dataStoreManager.setCrossfadeDjMode(enabled)
-            getCrossfadeDjMode()
         }
     }
 
@@ -554,7 +558,7 @@ class SettingsViewModel(
 
     fun setCrossfadeSkipAlbum(enabled: Boolean) {
         viewModelScope.launch {
-            // No re-read afterwards: the collector started in init never completes, so it already
+            // No re-read afterwards: the collector getData() started never completes, so it already
             // picks this up. Calling the getter again would leave a second collector running for
             // the life of the ViewModel, one more per toggle.
             dataStoreManager.setCrossfadeSkipAlbum(enabled)
@@ -678,8 +682,6 @@ class SettingsViewModel(
             // would both strand the user (the toggle greys out when logged out) and let the player keep
             // a dead RPC alive (issue #2157). The existing richPresenceEnabled collector refreshes the UI.
             dataStoreManager.setRichPresenceEnabled(false)
-            delay(100)
-            getDiscordLoggedIn()
         }
     }
 
@@ -703,8 +705,6 @@ class SettingsViewModel(
     fun setDiscordRichPresenceEnabled(enabled: Boolean) {
         viewModelScope.launch {
             dataStoreManager.setRichPresenceEnabled(enabled)
-            delay(100)
-            getDiscordRichPresenceEnabled()
         }
     }
 
@@ -719,7 +719,6 @@ class SettingsViewModel(
     fun setExplicitContentEnabled(enabled: Boolean) {
         viewModelScope.launch {
             dataStoreManager.setExplicitContentEnabled(enabled)
-            getExplicitContentEnabled()
         }
     }
 
@@ -734,7 +733,6 @@ class SettingsViewModel(
     fun setEnableLiquidGlass(enableLiquidGlass: Boolean) {
         viewModelScope.launch {
             dataStoreManager.setEnableLiquidGlass(enableLiquidGlass)
-            getEnableLiquidGlass()
         }
     }
 
@@ -749,7 +747,6 @@ class SettingsViewModel(
     fun setUpdateChannel(channel: String) {
         viewModelScope.launch {
             dataStoreManager.setUpdateChannel(channel)
-            getUpdateChannel()
         }
     }
 
@@ -764,7 +761,6 @@ class SettingsViewModel(
     fun setBackupDownloaded(backupDownloaded: Boolean) {
         viewModelScope.launch {
             dataStoreManager.setBackupDownloaded(backupDownloaded)
-            getBackupDownloaded()
         }
     }
 
@@ -780,7 +776,6 @@ class SettingsViewModel(
     fun setAutoBackupEnabled(enabled: Boolean) {
         viewModelScope.launch {
             dataStoreManager.setAutoBackupEnabled(enabled)
-            getAutoBackupEnabled()
         }
     }
 
@@ -795,7 +790,6 @@ class SettingsViewModel(
     fun setAutoBackupFrequency(frequency: String) {
         viewModelScope.launch {
             dataStoreManager.setAutoBackupFrequency(frequency)
-            getAutoBackupFrequency()
         }
     }
 
@@ -810,7 +804,6 @@ class SettingsViewModel(
     fun setAutoBackupMaxFiles(max: Int) {
         viewModelScope.launch {
             dataStoreManager.setAutoBackupMaxFiles(max)
-            getAutoBackupMaxFiles()
         }
     }
 
@@ -835,14 +828,12 @@ class SettingsViewModel(
     fun setContributorName(name: String) {
         viewModelScope.launch {
             dataStoreManager.setContributorLyricsDatabase(name to contributor.value.second)
-            getContributorNameAndEmail()
         }
     }
 
     fun setContributorEmail(email: String) {
         viewModelScope.launch {
             dataStoreManager.setContributorLyricsDatabase(contributor.value.first to email)
-            getContributorNameAndEmail()
         }
     }
 
@@ -857,7 +848,6 @@ class SettingsViewModel(
     fun setCustomModelId(modelId: String) {
         viewModelScope.launch {
             dataStoreManager.setCustomModelId(modelId)
-            getCustomModelId()
         }
     }
 
@@ -872,7 +862,6 @@ class SettingsViewModel(
     fun setCustomOpenAIBaseUrl(baseUrl: String) {
         viewModelScope.launch {
             dataStoreManager.setCustomOpenAIBaseUrl(baseUrl)
-            getCustomOpenAIBaseUrl()
         }
     }
 
@@ -887,7 +876,6 @@ class SettingsViewModel(
     fun setCustomOpenAIHeaders(headers: String) {
         viewModelScope.launch {
             dataStoreManager.setCustomOpenAIHeaders(headers)
-            getCustomOpenAIHeaders()
         }
     }
 
@@ -902,7 +890,6 @@ class SettingsViewModel(
     fun setAIProvider(provider: String) {
         viewModelScope.launch {
             dataStoreManager.setAIProvider(provider)
-            getAIProvider()
         }
     }
 
@@ -917,7 +904,6 @@ class SettingsViewModel(
     fun setAITranslation(useAITranslation: Boolean) {
         viewModelScope.launch {
             dataStoreManager.setUseAITranslation(useAITranslation)
-            getAITranslation()
         }
     }
 
@@ -941,7 +927,6 @@ class SettingsViewModel(
             if (apiKey.isEmpty()) {
                 dataStoreManager.setUseAITranslation(false)
             }
-            getAIApiKey()
         }
     }
 
@@ -956,7 +941,6 @@ class SettingsViewModel(
     fun setAutoCheckUpdate(autoCheckUpdate: Boolean) {
         viewModelScope.launch {
             dataStoreManager.setAutoCheckForUpdates(autoCheckUpdate)
-            getAutoCheckUpdate()
         }
     }
 
@@ -1015,12 +999,16 @@ class SettingsViewModel(
     fun setUsingProxy(usingProxy: Boolean) {
         viewModelScope.launch {
             dataStoreManager.setUsingProxy(usingProxy)
-            getUsingProxy()
-            getProxy()
         }
     }
 
+    // getUsingProxy() calls this on every emission while the proxy is on, and DataStore emits on every
+    // write, so without this each emission left five more collectors running.
+    private var proxyCollectorsStarted = false
+
     private fun getProxy() {
+        if (proxyCollectorsStarted) return
+        proxyCollectorsStarted = true
         viewModelScope.launch {
             val host =
                 launch {
@@ -1115,7 +1103,6 @@ class SettingsViewModel(
     fun setTranslationLanguage(language: String) {
         viewModelScope.launch {
             dataStoreManager.setTranslationLanguage(language)
-            getTranslationLanguage()
         }
     }
 
@@ -1127,9 +1114,9 @@ class SettingsViewModel(
         }
     }
 
-    // Deliberately does NOT re-call its getter the way the settings around it do: that getter
-    // collects forever, so calling it again on every write leaves another collector running for the
-    // life of the ViewModel. The one started in init already publishes this value.
+    // Does not re-call its getter (none of the setters do): that getter collects forever, so calling
+    // it again on every write leaves another collector running for the life of the ViewModel. The
+    // one getData() started already publishes this value.
     fun setLyricsOffsetMs(offsetMs: Int) {
         viewModelScope.launch {
             dataStoreManager.setLyricsOffsetMs(offsetMs)
@@ -1147,7 +1134,6 @@ class SettingsViewModel(
     fun setUseTranslation(useTranslation: Boolean) {
         viewModelScope.launch {
             dataStoreManager.setEnableTranslateLyric(useTranslation)
-            getUseTranslation()
         }
     }
 
@@ -1162,7 +1148,6 @@ class SettingsViewModel(
     fun setLyricsProvider(provider: String) {
         viewModelScope.launch {
             dataStoreManager.setLyricsProvider(provider)
-            getLyricsProvider()
         }
     }
 
@@ -1221,7 +1206,6 @@ class SettingsViewModel(
     fun changeLocation(location: String) {
         viewModelScope.launch {
             dataStoreManager.setLocation(location)
-            getLocation()
         }
     }
 
@@ -1259,7 +1243,6 @@ class SettingsViewModel(
     fun setPlayVideoInsteadOfAudio(playVideoInsteadOfAudio: Boolean) {
         viewModelScope.launch {
             dataStoreManager.setWatchVideoInsteadOfPlayingAudio(playVideoInsteadOfAudio)
-            getPlayVideoInsteadOfAudio()
         }
     }
 
@@ -1272,7 +1255,7 @@ class SettingsViewModel(
     }
 
     /**
-     * No re-collect after writing, unlike the settings above: [getRadioAudioOnly] already collects
+     * No re-collect after writing, like every setter here: [getRadioAudioOnly] already collects
      * the DataStore flow, which emits again on every write. Calling the getter here would only
      * stack a second collector on each toggle.
      */
@@ -1285,14 +1268,14 @@ class SettingsViewModel(
     fun getSponsorBlockCategories() {
         viewModelScope.launch {
             dataStoreManager.getSponsorBlockCategories().let {
-                log("getSponsorBlockCategories: $it", LogLevel.WARN)
+                log("getSponsorBlockCategories: $it")
                 _sponsorBlockCategories.emit(it)
             }
         }
     }
 
     fun setSponsorBlockCategories(list: ArrayList<String>) {
-        log("setSponsorBlockCategories: $list", LogLevel.WARN)
+        log("setSponsorBlockCategories: $list")
         viewModelScope.launch {
             runBlocking(Dispatchers.IO) {
                 dataStoreManager.setSponsorBlockCategories(list)
@@ -1317,7 +1300,6 @@ class SettingsViewModel(
             if (VIDEO_QUALITY.items.contains(item)) {
                 dataStoreManager.setVideoQuality(item)
             }
-            getVideoQuality()
         }
     }
 
@@ -1325,7 +1307,6 @@ class SettingsViewModel(
         viewModelScope.launch {
             log("changeQuality: $qualityItem")
             dataStoreManager.setQuality(qualityItem ?: QUALITY.items.first().toString())
-            getQuality()
         }
     }
 
@@ -1466,8 +1447,7 @@ class SettingsViewModel(
     fun changeLanguage(code: String) {
         viewModelScope.launch {
             dataStoreManager.putString(SELECTED_LANGUAGE, code)
-            Logger.w("SettingsViewModel", "changeLanguage: $code")
-            getLanguage()
+            Logger.d("SettingsViewModel", "changeLanguage: $code")
             changeLanguageNative(code)
         }
     }
@@ -1483,7 +1463,6 @@ class SettingsViewModel(
     fun setNormalizeVolume(normalizeVolume: Boolean) {
         viewModelScope.launch {
             dataStoreManager.setNormalizeVolume(normalizeVolume)
-            getNormalizeVolume()
         }
     }
 
@@ -1498,7 +1477,6 @@ class SettingsViewModel(
     fun setSendBackToGoogle(sendBackToGoogle: Boolean) {
         viewModelScope.launch {
             dataStoreManager.setSendBackToGoogle(sendBackToGoogle)
-            getSendBackToGoogle()
         }
     }
 
@@ -1513,7 +1491,6 @@ class SettingsViewModel(
     fun setSkipSilent(skip: Boolean) {
         viewModelScope.launch {
             dataStoreManager.setSkipSilent(skip)
-            getSkipSilent()
         }
     }
 
@@ -1528,7 +1505,6 @@ class SettingsViewModel(
     fun setSavedPlaybackState(savedPlaybackState: Boolean) {
         viewModelScope.launch {
             dataStoreManager.setSaveStateOfPlayback(savedPlaybackState)
-            getSavedPlaybackState()
         }
     }
 
@@ -1543,7 +1519,6 @@ class SettingsViewModel(
     fun setPlayerCacheLimit(size: Int) {
         viewModelScope.launch {
             dataStoreManager.setMaxSongCacheSize(size)
-            getPlayerCacheLimit()
         }
     }
 
@@ -1812,9 +1787,7 @@ class SettingsViewModel(
                 dataStoreManager.setSpotifyClientTokenExpires(0)
                 dataStoreManager.setSpotifyPersonalToken("")
                 dataStoreManager.setSpotifyPersonalTokenExpires(0)
-                delay(500)
             }
-            getSpotifyLogIn()
         }
     }
 
@@ -2086,7 +2059,6 @@ class SettingsViewModel(
     fun setSpotifyLyrics(loggedIn: Boolean) {
         viewModelScope.launch {
             dataStoreManager.setSpotifyLyrics(loggedIn)
-            getSpotifyLyrics()
         }
     }
 
@@ -2105,7 +2077,6 @@ class SettingsViewModel(
     fun setSpotifyCanvas(loggedIn: Boolean) {
         viewModelScope.launch {
             dataStoreManager.setSpotifyCanvas(loggedIn)
-            getSpotifyCanvas()
         }
     }
 
@@ -2120,7 +2091,6 @@ class SettingsViewModel(
     fun setAMAnimatedArtwork(enabled: Boolean) {
         viewModelScope.launch {
             dataStoreManager.setAMAnimatedArtwork(enabled)
-            getAMAnimatedArtwork()
         }
     }
 
@@ -2137,7 +2107,6 @@ class SettingsViewModel(
     fun setKillServiceOnExit(kill: Boolean) {
         viewModelScope.launch {
             dataStoreManager.setKillServiceOnExit(kill)
-            getKillServiceOnExit()
         }
     }
 
@@ -2152,7 +2121,6 @@ class SettingsViewModel(
     fun setYoutubeSubtitleLanguage(language: String) {
         viewModelScope.launch {
             dataStoreManager.setYoutubeSubtitleLanguage(language)
-            getYoutubeSubtitleLanguage()
         }
     }
 
@@ -2183,7 +2151,6 @@ class SettingsViewModel(
     fun setHelpBuildLyricsDatabase(help: Boolean) {
         viewModelScope.launch {
             dataStoreManager.setHelpBuildLyricsDatabase(help)
-            getHelpBuildLyricsDatabase()
         }
     }
 }
