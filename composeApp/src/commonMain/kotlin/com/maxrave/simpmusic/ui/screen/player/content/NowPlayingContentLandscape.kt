@@ -188,8 +188,12 @@ internal fun NowPlayingContentLandscape(
                         IconButton(onClick = { actions.onShowNightMode() }) {
                             Icon(imageVector = SimpIcons.Bedtime, contentDescription = null, tint = Color.White)
                         }
-                        IconButton(onClick = { actions.onShowMoreSheet() }) {
-                            Icon(imageVector = SimpIcons.MoreVert, contentDescription = null, tint = Color.White)
+                        // The Apple styles' title row carries its own ⋯ (AppleMusicHeaderActions), so a
+                        // second one here would open the same sheet from two buttons a row apart.
+                        if (!appleStyle) {
+                            IconButton(onClick = { actions.onShowMoreSheet() }) {
+                                Icon(imageVector = SimpIcons.MoreVert, contentDescription = null, tint = Color.White)
+                            }
                         }
                     }
                 },
