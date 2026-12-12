@@ -8,15 +8,17 @@ import kotlin.reflect.KClass
 
 @Composable
 actual fun LiquidGlassAppBottomNavigationBar(
-    startDestination: Any,
     navController: NavController,
     backdrop: PlatformBackdrop,
     viewModel: SharedViewModel,
+    selectedIndex: Int,
+    onSelectedIndexChange: (Int) -> Unit,
     isScrolledToTop: Boolean,
     showAnalyticsTab: Boolean,
     showMixForYouTab: Boolean,
     onOpenNowPlaying: () -> Unit,
     liquidGlass: Boolean,
-    reloadDestinationIfNeeded: (KClass<*>) -> Unit
+    inlineMiniPlayer: Boolean,
+    reloadDestinationIfNeeded: (KClass<*>) -> Unit,
 ) {
 }

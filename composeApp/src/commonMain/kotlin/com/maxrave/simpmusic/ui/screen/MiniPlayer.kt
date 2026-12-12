@@ -306,7 +306,10 @@ fun MiniPlayer(
                 modifier
                     .then(
                         if (isLiquidGlassEnabled == DataStoreManager.TRUE) {
-                            Modifier.liquidGlass(backdrop, layer, luminance, RoundedCornerShape(16.dp))
+                            // The card's own capsule. The glass draws before the clip below and is not
+                            // cut by it, so the 16dp rounded rectangle it used to take showed its corners
+                            // past the card's round ends.
+                            Modifier.liquidGlass(backdrop, layer, luminance, miniPlayerShape)
                         } else {
                             Modifier
                         },

@@ -1,5 +1,15 @@
 package com.maxrave.simpmusic
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.runtime.mutableIntStateOf
+import com.maxrave.simpmusic.ui.component.BottomNavScreen
+import com.maxrave.simpmusic.ui.component.LiquidGlassNavigationRail
+import com.maxrave.simpmusic.ui.component.LiquidGlassNavigationRailFootprint
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -85,6 +95,7 @@ import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.window.core.layout.WindowSizeClass.Companion.HEIGHT_DP_MEDIUM_LOWER_BOUND
 import androidx.window.core.layout.WindowSizeClass.Companion.WIDTH_DP_MEDIUM_LOWER_BOUND
 import com.maxrave.common.LibraryChipType
 import com.maxrave.domain.data.player.GenericMediaItem
@@ -275,6 +286,13 @@ fun App(
 
     var isNavBarVisible by rememberSaveable {
         mutableStateOf(true)
+    }
+
+    // The one selected tab of the bottom bar, the glass bar and both rails. Each used to keep its
+    // own, starting at Home, so turning the screen (which swaps the bar for the rail on a tablet)
+    // lit Home over whatever page was showing.
+    var selectedTab by rememberSaveable {
+        mutableIntStateOf(BottomNavScreen.Home.ordinal)
     }
 
     var shouldShowUpdateDialog by rememberSaveable {
@@ -603,6 +621,7 @@ fun App(
                 it.hasRoute(AnalyticsDestination::class)
             } == true
         ) {
+            selectedTab = BottomNavScreen.Home.ordinal
             navController.navigate(HomeDestination) {
                 popUpTo(navController.graph.startDestinationId) {
                     saveState = true
@@ -620,6 +639,7 @@ fun App(
                 it.hasRoute(MixForYouDestination::class)
             } == true
         ) {
+            selectedTab = BottomNavScreen.Home.ordinal
             navController.navigate(HomeDestination) {
                 popUpTo(navController.graph.startDestinationId) {
                     saveState = true
@@ -633,7 +653,33 @@ fun App(
         mutableStateOf(false)
     }
     val isTablet = windowSize.isWidthAtLeastBreakpoint(WIDTH_DP_MEDIUM_LOWER_BOUND)
-    val isTabletLandscape = isTablet && currentOrientation() == Orientation.LANDSCAPE
+    // A phone turned sideways is as wide as a small tablet (about 914 x 411dp), so on width alone it
+    // took the tablet shell: a flat rail, a floating mini player and a 35% Now Playing panel, which
+    // left the page a sliver and dropped every bit of glass the phone shell draws. Height is what
+    // tells the two apart. Desktop keeps deciding on width alone.
+    val isCompactHeight = !windowSize.isHeightAtLeastBreakpoint(HEIGHT_DP_MEDIUM_LOWER_BOUND)
+    // The rail, the floating mini player and (in landscape) the Now Playing side panel; otherwise
+    // the phone shell: the bottom bar and the Now Playing sheet.
+    val useRailShell = isTablet && (isDesktopShell || !isCompactHeight)
+    // The phone shell in a wide, short window, where the bar carries the mini player on its own row.
+    val isPhoneLandscape = !isDesktopShell && isTablet && isCompactHeight
+    val isTabletLandscape = useRailShell && currentOrientation() == Orientation.LANDSCAPE
+    // Real tablets with liquid glass on get the glass rail, floating over the page. Login pages are
+    // WebViews and are never recorded as a backdrop (see isWebViewScreen), so the glass would have
+    // nothing to refract there: they keep the flat rail.
+    val useGlassRail =
+        useRailShell && !isDesktopShell && isLiquidGlassEnabled == TRUE && !isWebViewScreen
+    // Fullscreen (video, Wrapped) shows no rail at all, glass or flat.
+    val showGlassRail = useGlassRail && !isInFullscreen
+    // Shown, never written back: right after a rotation the settings behind the Analytics and Mix
+    // tabs read as off until DataStore answers, and storing Home then would lose the tab in use.
+    val highlightedTab =
+        when {
+            selectedTab == BottomNavScreen.Analytics.ordinal && !showAnalyticsTab -> BottomNavScreen.Home.ordinal
+            selectedTab == BottomNavScreen.MixForYou.ordinal && !showMixForYouTab -> BottomNavScreen.Home.ordinal
+            else -> selectedTab
+        }
+    val onSelectTab: (Int) -> Unit = { selectedTab = it }
 
     AppTheme(
         themeMode = themeMode,
@@ -681,7 +727,7 @@ fun App(
         val pageIsBackdropSource =
             !isWebViewScreen &&
                 isLiquidGlassEnabled == TRUE &&
-                (!isTablet || !isInFullscreen)
+                (!useRailShell || !isInFullscreen)
         val glassMenuHost = remember(backdrop) { GlassMenuHost(backdrop) }
         // Never read here: only the playing indicators read it, so a pause redraws those alone.
         val playbackActive =
@@ -699,7 +745,19 @@ fun App(
             // Watches for userStarted without consuming anything. Dialogs and sheets are windows or
             // layers of their own, so a press inside one (closing the update dialog, say) does not count.
             modifier =
-                (if (pageBrush != null) Modifier.background(pageBrush) else Modifier).pointerInput(Unit) {
+                (if (pageBrush != null) Modifier.background(pageBrush) else Modifier)
+                    .then(
+                        // Edge to edge, a phone's camera cutout sits over the page once the screen is
+                        // turned. The page keeps clear of it, and the strip beside it is painted the
+                        // page's own colour (the brush above already covers it) instead of showing
+                        // the window behind. Fullscreen video still runs under it, as players do.
+                        if (isDesktopShell || isInFullscreen) {
+                            Modifier
+                        } else {
+                            (if (pageBrush == null) Modifier.background(MaterialTheme.colorScheme.background) else Modifier)
+                                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                        },
+                    ).pointerInput(Unit) {
                     awaitPointerEventScope {
                         while (!userStarted) {
                             val type = awaitPointerEvent(PointerEventPass.Initial).type
@@ -716,7 +774,7 @@ fun App(
                     else -> MaterialTheme.colorScheme.background
                 },
             bottomBar = {
-                if (!isTablet) {
+                if (!useRailShell) {
                     AnimatedVisibility(
                         isNavBarVisible,
                         enter = fadeIn() + slideInHorizontally(),
@@ -758,17 +816,22 @@ fun App(
                                     navController = navController,
                                     backdrop = backdrop,
                                     viewModel = viewModel,
+                                    selectedIndex = highlightedTab,
+                                    onSelectedIndexChange = onSelectTab,
                                     onOpenNowPlaying = { isShowNowPlaylistScreen = true },
                                     isScrolledToTop = isScrolledToTop,
                                     showAnalyticsTab = showAnalyticsTab,
                                     showMixForYouTab = showMixForYouTab,
                                     liquidGlass = isLiquidGlassEnabled == TRUE,
+                                    inlineMiniPlayer = isPhoneLandscape,
                                 ) { klass ->
                                     viewModel.reloadDestination(klass)
                                 }
                             } else {
                                 AppBottomNavigationBar(
                                     navController = navController,
+                                    selectedIndex = highlightedTab,
+                                    onSelectedIndexChange = onSelectTab,
                                     showAnalyticsTab = showAnalyticsTab,
                                     showMixForYouTab = showMixForYouTab,
                                 ) { klass ->
@@ -784,7 +847,7 @@ fun App(
                     Modifier
                         .fillMaxSize()
                         .then(
-                            if (isLiquidGlassEnabled == TRUE && !isTablet && !isWebViewScreen) {
+                            if (isLiquidGlassEnabled == TRUE && !useRailShell && !isWebViewScreen) {
                                 Modifier.glassMenuHostSource(glassMenuHost)
                             } else {
                                 Modifier
@@ -793,7 +856,12 @@ fun App(
                 ) {
                     val tabletMiniPlayer: @Composable (Modifier) -> Unit = { modifier ->
                         androidx.compose.animation.AnimatedVisibility(
-                            visible = isShowMiniPlayer && isTablet && !isInFullscreen,
+                            // Not while the Now Playing panel is open beside the page on an Android
+                            // tablet: the panel is the player. Desktop keeps its capsule, which carries
+                            // the volume and the queue.
+                            visible =
+                                isShowMiniPlayer && useRailShell && !isInFullscreen &&
+                                    !(isTabletLandscape && isShowNowPlaylistScreen && !isDesktopShell),
                             modifier = modifier,
                             enter = fadeIn() + slideInHorizontally(),
                             exit = fadeOut(),
@@ -860,15 +928,15 @@ fun App(
                                     .fillMaxSize()
                                     .then(
                                         // Desktop only: its capsule player and glass menus refract this whole
-                                        // area, sidebar included. Android tablets (and phones turned sideways,
-                                        // which take the tablet layout) record the content panel below instead.
+                                        // area, sidebar included. Android tablets record the content panel below
+                                        // instead (phones, upright or sideways, record the box further up).
                                         // Never both: the panel sits INSIDE this Row, so recording the same layer
                                         // here as well began a second recording of it while this one was still
                                         // open, and Android threw "Recording currently in progress" from the
                                         // draw pass — the crash on turning the screen with liquid glass on.
                                         if (isLiquidGlassEnabled == TRUE &&
                                             isDesktopShell &&
-                                            isTablet &&
+                                            useRailShell &&
                                             !isInFullscreen &&
                                             !isWebViewScreen
                                         ) {
@@ -878,7 +946,7 @@ fun App(
                                         },
                                     ),
                             ) {
-                                if (isTablet && !isInFullscreen) {
+                                if (useRailShell && !isInFullscreen) {
                                     if (isDesktopShell) {
                                         DesktopSidebar(
                                             navController = navController,
@@ -890,9 +958,11 @@ fun App(
                                         ) { klass ->
                                             viewModel.reloadDestination(klass)
                                         }
-                                    } else {
+                                    } else if (!useGlassRail) {
                                         AppNavigationRail(
                                             navController = navController,
+                                            selectedIndex = highlightedTab,
+                                            onSelectedIndexChange = onSelectTab,
                                             showAnalyticsTab = showAnalyticsTab,
                                             showMixForYouTab = showMixForYouTab,
                                         ) { klass ->
@@ -923,13 +993,13 @@ fun App(
                                         Modifier
                                             .fillMaxSize()
                                             .then(
-                                                // Tablets and sideways phones record the page here (and track it for
-                                                // the glass menus); Desktop records it on the Row above, which takes
-                                                // in the sidebar as well. The mini player is a sibling below, never
-                                                // inside the source it refracts.
+                                                // Tablets record the page here (and track it for the glass menus);
+                                                // Desktop records it on the Row above, which takes in the sidebar as
+                                                // well. The mini player and the glass rail are siblings below, never
+                                                // inside the source they refract.
                                                 if (isLiquidGlassEnabled == TRUE &&
                                                     !isDesktopShell &&
-                                                    isTablet &&
+                                                    useRailShell &&
                                                     !isInFullscreen &&
                                                     !isWebViewScreen
                                                 ) {
@@ -944,26 +1014,65 @@ fun App(
                                             LocalNowPlayingOpen provides isShowNowPlaylistScreen,
                                             LocalUserStarted provides userStarted,
                                         ) {
-                                            AppNavigationGraph(
-                                                innerPadding = innerPadding,
-                                                navController = navController,
-                                                hideNavBar = {
-                                                    isNavBarVisible = false
-                                                },
-                                                showNavBar = {
-                                                    isNavBarVisible = true
-                                                },
-                                                showNowPlayingSheet = {
-                                                    isShowNowPlaylistScreen = true
-                                                },
-                                                onScrolling = {
-                                                    isScrolledToTop = it
-                                                },
-                                            )
+                                            // Always this wrapper, only its padding changes: wrapping the
+                                            // graph conditionally would rebuild the NavHost, and every page
+                                            // in it, whenever the glass rail comes or goes.
+                                            Box(
+                                                Modifier
+                                                    .fillMaxSize()
+                                                    .then(
+                                                        // Clear of the glass rail floating over this panel.
+                                                        if (showGlassRail) {
+                                                            Modifier
+                                                                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
+                                                                .padding(start = LiquidGlassNavigationRailFootprint)
+                                                        } else {
+                                                            Modifier
+                                                        },
+                                                    ),
+                                            ) {
+                                                AppNavigationGraph(
+                                                    innerPadding = innerPadding,
+                                                    navController = navController,
+                                                    hideNavBar = {
+                                                        isNavBarVisible = false
+                                                    },
+                                                    showNavBar = {
+                                                        isNavBarVisible = true
+                                                    },
+                                                    showNowPlayingSheet = {
+                                                        isShowNowPlaylistScreen = true
+                                                    },
+                                                    onScrolling = {
+                                                        isScrolledToTop = it
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (showGlassRail) {
+                                        // A sibling of the box above, which records the page it refracts;
+                                        // inside that box the glass would draw into its own source.
+                                        LiquidGlassNavigationRail(
+                                            navController = navController,
+                                            backdrop = backdrop,
+                                            selectedIndex = highlightedTab,
+                                            onSelectedIndexChange = onSelectTab,
+                                            showAnalyticsTab = showAnalyticsTab,
+                                            showMixForYouTab = showMixForYouTab,
+                                            modifier = Modifier.align(Alignment.CenterStart),
+                                        ) { klass ->
+                                            viewModel.reloadDestination(klass)
                                         }
                                     }
                                     if (!isDesktopShell) {
-                                        tabletMiniPlayer(Modifier.padding(innerPadding).align(Alignment.BottomCenter))
+                                        tabletMiniPlayer(
+                                            Modifier
+                                                .padding(innerPadding)
+                                                // Centred on the page, not under the glass rail.
+                                                .padding(start = if (showGlassRail) LiquidGlassNavigationRailFootprint else 0.dp)
+                                                .align(Alignment.BottomCenter),
+                                        )
                                     }
                                 }
                             }
@@ -971,7 +1080,7 @@ fun App(
                                 tabletMiniPlayer(Modifier.padding(innerPadding).align(Alignment.BottomCenter))
                             }
                         }
-                        if (isTablet && isTabletLandscape && !isInFullscreen) {
+                        if (useRailShell && isTabletLandscape && !isInFullscreen) {
                             AnimatedVisibility(
                                 isShowNowPlaylistScreen,
                                 enter = expandHorizontally() + fadeIn(),

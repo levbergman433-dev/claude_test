@@ -27,16 +27,21 @@ import kotlin.reflect.KClass
 
 @Composable
 expect fun LiquidGlassAppBottomNavigationBar(
-    startDestination: Any = HomeDestination,
     navController: NavController,
     backdrop: PlatformBackdrop,
     viewModel: SharedViewModel,
+    // The selected tab lives in App.kt, shared by every navigation component; see selectNavTab.
+    selectedIndex: Int,
+    onSelectedIndexChange: (Int) -> Unit,
     isScrolledToTop: Boolean = false,
     showAnalyticsTab: Boolean = false,
     showMixForYouTab: Boolean = false,
     onOpenNowPlaying: () -> Unit = {},
     // False draws the same folding bar in the flat material (liquid glass turned off).
     liquidGlass: Boolean = true,
+    // A wide, short window (a phone on its side): the mini player rides the tabs' own row, after
+    // the Search circle, instead of stacking a second row on top of a screen with little height.
+    inlineMiniPlayer: Boolean = false,
     reloadDestinationIfNeeded: (KClass<*>) -> Unit = { _ -> },
 )
 
