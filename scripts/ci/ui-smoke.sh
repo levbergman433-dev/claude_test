@@ -77,6 +77,29 @@ open_link() {
     timeout 60 adb shell am start -W -a android.intent.action.VIEW -d "$1" "$PKG" > /dev/null
 }
 
+# Turns the screen: $1 = 0 portrait, 1 landscape. Auto-rotate is switched off first, so the
+# emulator stays where it is put.
+rotate() {
+    adb shell settings put system accelerometer_rotation 0 > /dev/null 2>&1
+    adb shell settings put system user_rotation "$1" > /dev/null 2>&1
+    sleep 7
+}
+
+# After step $1: if the app is no longer running, notes it with the crash from this pass's logcat
+# and starts it again so the pass can go on. Uses the calling pass's $tag.
+app_check() {
+    alive || return 0
+    if ! adb shell pidof "$PKG" > /dev/null 2>&1; then
+        note "!! [$1] the app is not running"
+        {
+            echo "[crash after $1]"
+            grep -A 40 "FATAL EXCEPTION" "$OUT/logcat-$tag.txt" | tail -n 60
+        } >> "$STATS"
+        timeout 90 adb shell am start -W -n "$PKG/$ACTIVITY" > /dev/null
+        sleep 15
+    fi
+}
+
 reset_frames() {
     timeout 20 adb shell dumpsys gfxinfo "$PKG" reset > /dev/null
 }
@@ -123,13 +146,25 @@ run_pass() {
     adb logcat -c
     adb logcat -v threadtime > "$OUT/logcat-$tag.txt" 2>/dev/null &
     local logcat_pid=$!
+    rotate 0
     timeout 90 adb shell am start -W -n "$PKG/$ACTIVITY" > /dev/null
     sleep 25
     if [ "$scope" = "full" ]; then
         shot "home-$tag"
+        # Turning the screen recreates the activity (orientation is not in configChanges).
+        rotate 1
+        shot "home-land-$tag"
+        app_check "home-land-$tag"
+        rotate 0
+        app_check "home-back-$tag"
         open_link "simpmusic://library"
         sleep 8
         shot "library-$tag"
+        rotate 1
+        shot "library-land-$tag"
+        app_check "library-land-$tag"
+        rotate 0
+        app_check "library-back-$tag"
         reset_frames
         for _ in 1 2 3; do adb shell input swipe 540 1900 540 700 250; sleep 1; done
         shot "library-scrolled-$tag"
@@ -150,6 +185,20 @@ run_pass() {
         sleep 12
         frames "np-idle-$tag"
         shot "nowplaying-$tag"
+        # The player's ⋯ sheet: Classic's sits in the top bar, Apple Music's beside the title.
+        case "$style" in
+            SPOTIFY) adb shell input tap 1004 210 ;;
+            *) adb shell input tap 994 1384 ;;
+        esac
+        sleep 4
+        shot "np-menu-$tag"
+        adb shell input keyevent KEYCODE_BACK
+        sleep 3
+        rotate 1
+        shot "nowplaying-land-$tag"
+        app_check "nowplaying-land-$tag"
+        rotate 0
+        app_check "nowplaying-back-$tag"
         adb shell input keyevent KEYCODE_BACK
         # The app behind the sheet holds still while it is open (LocalCoveredByNowPlaying): this
         # shows the mini player picking up again once the sheet has gone.
